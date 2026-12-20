@@ -1,0 +1,1299 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+    <link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#0f172a">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Cottonwood Canyons Storm Tracker</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'system-ui', 'sans-serif']
+                    }
+                }
+            }
+        };
+    </script>
+</head>
+<body class="bg-slate-950 text-slate-100 min-h-screen font-sans antialiased">
+    <!-- Main Container -->
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 py-5 sm:py-8 space-y-6">
+
+        <!-- Header & Controls -->
+        <header class="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4 border-b border-slate-800 pb-5">
+            <div>
+                <div class="flex items-center gap-2.5 flex-wrap">
+                    <span class="inline-flex items-center justify-center w-9 h-9 rounded-xl bg-cyan-500/15 border border-cyan-500/30 text-cyan-400 text-lg font-bold">❄</span>
+                    <h1 class="text-xl sm:text-2xl font-extrabold tracking-tight text-white">Cottonwood Canyons Storm Tracker</h1>
+                    <span id="cacheStatusBadge" class="px-2.5 py-0.5 rounded-full bg-slate-800 border border-slate-700 text-slate-300 text-[11px] font-semibold">Initializing...</span>
+                </div>
+                <p class="text-xs sm:text-sm text-slate-400 mt-1">Multi-model ensemble snow telemetry for Alta &amp; Snowbird • Imperial Units (°F, mph, in)</p>
+            </div>
+
+            <div class="flex flex-wrap items-center gap-2.5">
+                <!-- Elevation Tabs -->
+                <div class="inline-flex bg-slate-900 border border-slate-800 rounded-xl p-1" role="group" aria-label="Elevation Selector">
+                    <button type="button" data-elev="base" class="elev-btn px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors text-slate-400 hover:text-white">Base</button>
+                    <button type="button" data-elev="mid" class="elev-btn px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors text-slate-400 hover:text-white">Mid</button>
+                    <button type="button" data-elev="summit" class="elev-btn px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors bg-cyan-500/20 text-cyan-300 border border-cyan-500/40">Summit</button>
+                </div>
+
+                <!-- Force Refresh Button -->
+                <button id="refreshBtn" type="button" class="px-3.5 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-700 text-xs font-semibold text-slate-200 transition-colors flex items-center gap-1.5">
+                    <span>↻</span>
+                    <span>Force Refresh</span>
+                </button>
+            </div>
+        </header>
+
+        <!-- Error Banner -->
+        <div id="errorBanner" class="hidden rounded-xl bg-rose-950/60 border border-rose-500/40 p-4 text-sm text-rose-200 flex items-start justify-between gap-3">
+            <span id="errorText"></span>
+            <button id="dismissErrorBtn" type="button" class="text-rose-300 hover:text-white font-bold text-xs px-2 py-1">Dismiss</button>
+        </div>
+
+        <!-- Custom SLR Engine Bar -->
+        <section class="bg-slate-900 border border-slate-800 rounded-xl p-4 flex flex-col md:flex-row md:items-center md:justify-between gap-4">
+            <div class="flex items-center gap-3 flex-wrap">
+                <span class="text-xs font-bold uppercase tracking-wider text-cyan-400">SLR Engine</span>
+                <label class="inline-flex items-center gap-2 cursor-pointer select-none">
+                    <input id="autoSlrToggle" type="checkbox" checked class="w-4 h-4 rounded accent-cyan-500">
+                    <span class="text-xs font-semibold text-slate-200">Auto-Temp SLR (2m Temp)</span>
+                </label>
+                <span id="slrModeBadge" class="px-2 py-0.5 rounded bg-cyan-500/15 border border-cyan-500/30 text-cyan-300 text-[11px] font-mono font-semibold">Auto (8:1–20:1)</span>
+            </div>
+
+            <div class="flex items-center gap-3 flex-1 md:max-w-md">
+                <span class="text-[11px] font-mono text-slate-400">10:1</span>
+                <input id="slrSlider" type="range" min="10" max="20" step="1" value="12" disabled class="w-full accent-cyan-400 disabled:opacity-40 cursor-pointer">
+                <span class="text-[11px] font-mono text-slate-400">20:1</span>
+                <span id="slrValueLabel" class="w-12 text-right text-xs font-mono font-bold text-white">Auto</span>
+            </div>
+        </section>
+
+        <!-- Feature 1: Unified Storm Leaderboard -->
+        <section class="bg-slate-900 border border-slate-800 rounded-xl overflow-hidden">
+            <div class="px-5 py-4 border-b border-slate-800 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+                <div>
+                    <h2 class="text-base font-bold text-white">Unified Storm Leaderboard</h2>
+                    <p class="text-xs text-slate-400">24h / 72h rolling from current hour • Click a resort row to inspect its multi-model spread &amp; storm breakdown.</p>
+                </div>
+                <div class="inline-flex bg-slate-950 border border-slate-800 rounded-lg p-1 self-start sm:self-auto">
+                    <button type="button" data-rank="h24" class="rank-btn px-2.5 py-1 rounded text-[11px] font-semibold text-slate-400 hover:text-white">24h</button>
+                    <button type="button" data-rank="h72" class="rank-btn px-2.5 py-1 rounded text-[11px] font-semibold bg-cyan-500/20 text-cyan-300">72h</button>
+                    <button type="button" data-rank="h168" class="rank-btn px-2.5 py-1 rounded text-[11px] font-semibold text-slate-400 hover:text-white">7-Day</button>
+                </div>
+            </div>
+            <div class="overflow-x-auto">
+                <table class="w-full text-left border-collapse">
+                    <thead>
+                        <tr class="bg-slate-950/60 text-[11px] uppercase tracking-wider text-slate-400 border-b border-slate-800">
+                            <th class="py-3 px-4">Rank</th>
+                            <th class="py-3 px-4">Resort</th>
+                            <th class="py-3 px-4 text-right">24h Mean</th>
+                            <th class="py-3 px-4 text-right">72h Mean</th>
+                            <th class="py-3 px-4 text-right">7-Day Mean</th>
+                            <th class="py-3 px-4 text-right">Summit Gust</th>
+                            <th class="py-3 px-4">4-Tier Status</th>
+                        </tr>
+                    </thead>
+                    <tbody id="leaderboardBody" class="divide-y divide-slate-800/80 text-sm">
+                        <tr>
+                            <td colspan="7" class="py-6 text-center text-slate-400 text-xs">Loading forecast data...</td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+        </section>
+
+        <!-- Feature 2: Rolling Next-24h High-Res Card (RRFS + NBM) -->
+        <section id="shortRangeSection" class="bg-slate-900 border border-cyan-500/30 rounded-xl p-5 shadow-lg shadow-cyan-950/20">
+            <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 mb-4">
+                <div class="flex items-center gap-2.5 flex-wrap">
+                    <span class="inline-flex h-2.5 w-2.5 rounded-full bg-cyan-400 animate-pulse"></span>
+                    <h2 class="text-base font-bold text-white">Next 24h High-Res (RRFS + NBM)</h2>
+                    <span class="px-2 py-0.5 rounded-full bg-cyan-500/15 border border-cyan-500/30 text-cyan-300 text-[10px] font-bold uppercase tracking-wider">High Confidence</span>
+                </div>
+                <span id="shortRangeSubtitle" class="text-xs text-slate-400 font-mono">Rolling now → now + 24h</span>
+            </div>
+            <div class="grid grid-cols-2 lg:grid-cols-4 gap-3">
+                <div class="p-3.5 rounded-lg bg-slate-950/70 border border-slate-800">
+                    <div class="text-[11px] uppercase tracking-wider text-slate-400 font-semibold">24h Snow Total</div>
+                    <div id="srSnowVal" class="text-2xl font-mono font-extrabold text-cyan-300 mt-1">--</div>
+                    <div class="text-[10px] text-slate-500 mt-0.5">RRFS + NBM mean (SLR applied)</div>
+                </div>
+                <div class="p-3.5 rounded-lg bg-slate-950/70 border border-slate-800">
+                    <div class="text-[11px] uppercase tracking-wider text-slate-400 font-semibold">Peak Wind Gust</div>
+                    <div id="srGustVal" class="text-2xl font-mono font-extrabold text-white mt-1">--</div>
+                    <div class="text-[10px] text-slate-500 mt-0.5">Max across both models (next 24h)</div>
+                </div>
+                <div class="p-3.5 rounded-lg bg-slate-950/70 border border-slate-800">
+                    <div class="text-[11px] uppercase tracking-wider text-slate-400 font-semibold">Min / Max Freeze Lvl</div>
+                    <div id="srFreezeVal" class="text-lg sm:text-xl font-mono font-extrabold text-white mt-1.5">--</div>
+                    <div class="text-[10px] text-slate-500 mt-0.5">Range in feet (next 24h)</div>
+                </div>
+                <div class="p-3.5 rounded-lg bg-slate-950/70 border border-slate-800">
+                    <div class="text-[11px] uppercase tracking-wider text-slate-400 font-semibold">Peak Cloud Cover</div>
+                    <div id="srCloudVal" class="text-2xl font-mono font-extrabold text-white mt-1">--</div>
+                    <div class="text-[10px] text-slate-500 mt-0.5">Max hourly sky cover (next 24h)</div>
+                </div>
+            </div>
+        </section>
+
+        <!-- Main Grid: Days 1-7 Chart (8 cols) + 4-Tier Storm-Door Panel (4 cols) -->
+        <section class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+
+            <!-- Feature 3: Multi-Model Ensemble Spread Chart (Days 1-7) -->
+            <div class="lg:col-span-8 bg-slate-900 border border-slate-800 rounded-xl p-5 space-y-4">
+                <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+                    <div>
+                        <h2 class="text-base font-bold text-white">Days 1–7 Multi-Model Ensemble Spread</h2>
+                        <p id="chartSubtitle" class="text-xs text-slate-400 mt-0.5">GFS, ECMWF, GEM, ICON • Selected resort &amp; elevation</p>
+                    </div>
+                    <div class="inline-flex bg-slate-950 border border-slate-800 rounded-lg p-1 self-start sm:self-auto">
+                        <button type="button" data-mode="cumulative" class="mode-btn px-2.5 py-1 rounded text-[11px] font-semibold bg-cyan-500/20 text-cyan-300">Cumulative</button>
+                        <button type="button" data-mode="hourly" class="mode-btn px-2.5 py-1 rounded text-[11px] font-semibold text-slate-400 hover:text-white">Hourly</button>
+                    </div>
+                </div>
+
+                <div class="relative w-full h-[290px] sm:h-[340px]">
+                    <canvas id="ensembleChart"></canvas>
+                </div>
+
+                <!-- Per-Model Summary Pills -->
+                <div id="modelSummaryGrid" class="grid grid-cols-2 sm:grid-cols-4 gap-2.5 pt-2 border-t border-slate-800"></div>
+            </div>
+
+            <!-- Feature 4: 4-Tier Storm-Door Matrix Panel -->
+            <div class="lg:col-span-4 bg-slate-900 border border-slate-800 rounded-xl p-5 space-y-4">
+                <div class="flex items-center justify-between gap-2">
+                    <h2 class="text-base font-bold text-white">Storm-Door Status</h2>
+                    <span id="stormDoorMainBadge" class="px-3 py-1 rounded-full text-[11px] font-extrabold tracking-wider uppercase border bg-slate-800 border-slate-700 text-slate-300">--</span>
+                </div>
+
+                <div id="stormDoorBanner" class="rounded-xl p-4 border text-center transition-colors bg-slate-950 border-slate-800 text-slate-300">
+                    <div id="stormDoorHeadline" class="text-lg font-extrabold tracking-tight">Loading...</div>
+                    <p id="stormDoorSubtext" class="text-xs mt-1 opacity-90">Evaluating 48h snow, peak freezing level &amp; summit gusts.</p>
+                </div>
+
+                <div class="space-y-2.5">
+                    <!-- Criterion 1: 48h Snow -->
+                    <div class="p-3 rounded-lg bg-slate-950/70 border border-slate-800 flex items-start gap-3">
+                        <div id="critSnowIcon" class="mt-0.5 shrink-0 w-5 h-5 rounded-full flex items-center justify-center text-xs font-bold"></div>
+                        <div class="flex-1 min-w-0">
+                            <div class="flex items-center justify-between gap-2">
+                                <span class="text-xs font-semibold text-slate-200">48h Ensemble Snow</span>
+                                <span id="critSnowVal" class="text-xs font-mono font-bold text-white">--</span>
+                            </div>
+                            <p class="text-[11px] text-slate-400 mt-0.5">Target: ≥ 6.0" (Bluebird ≥ 3.0" 24h)</p>
+                        </div>
+                    </div>
+
+                    <!-- Criterion 2: Summit Wind Gusts -->
+                    <div class="p-3 rounded-lg bg-slate-950/70 border border-slate-800 flex items-start gap-3">
+                        <div id="critWindIcon" class="mt-0.5 shrink-0 w-5 h-5 rounded-full flex items-center justify-center text-xs font-bold"></div>
+                        <div class="flex-1 min-w-0">
+                            <div class="flex items-center justify-between gap-2">
+                                <span class="text-xs font-semibold text-slate-200">Peak Summit Wind Gust</span>
+                                <span id="critWindVal" class="text-xs font-mono font-bold text-white">--</span>
+                            </div>
+                            <p class="text-[11px] text-slate-400 mt-0.5">Target: &lt; 40 mph (Bluebird &lt; 35 mph)</p>
+                        </div>
+                    </div>
+
+                    <!-- Criterion 3: Peak (Warmest) 48h Freezing Level -->
+                    <div class="p-3 rounded-lg bg-slate-950/70 border border-slate-800 flex items-start gap-3">
+                        <div id="critFreezeIcon" class="mt-0.5 shrink-0 w-5 h-5 rounded-full flex items-center justify-center text-xs font-bold"></div>
+                        <div class="flex-1 min-w-0">
+                            <div class="flex items-center justify-between gap-2">
+                                <span class="text-xs font-semibold text-slate-200">Peak (Warmest) 48h Freeze</span>
+                                <span id="critFreezeVal" class="text-xs font-mono font-bold text-white">--</span>
+                            </div>
+                            <p id="critFreezeTarget" class="text-[11px] text-slate-400 mt-0.5">Target: Peak &lt; Base Elevation (ft)</p>
+                            <p id="critFreezeAvg" class="text-[10px] text-slate-500 font-mono mt-0.5">48h Avg: --</p>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="text-[11px] text-slate-500 border-t border-slate-800 pt-3 leading-relaxed">
+                    Summit gusts are fetched independently from the active elevation tab using each resort's true summit elevation.
+                </div>
+            </div>
+        </section>
+
+        <!-- Feature 6: Storm-Cycle Breakdown (Days 1-15) -->
+        <section class="bg-slate-900 border border-slate-800 rounded-xl p-5 space-y-4">
+            <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+                <div>
+                    <h2 class="text-base font-bold text-white">Storm-Cycle Breakdown (Days 1–15)</h2>
+                    <p class="text-xs text-slate-400">Consecutive snow windows (≥ 0.1"/hr, bridging gaps ≤ 6 hrs) with dynamic lead-time &amp; model-spread confidence.</p>
+                </div>
+                <span id="stormCycleResortLabel" class="text-xs font-mono text-cyan-400">Alta</span>
+            </div>
+            <div id="stormCyclesGrid" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
+                <div class="text-xs text-slate-500 col-span-full">Loading extended storm cycles...</div>
+            </div>
+        </section>
+
+        <!-- Feature 5: Days 8-15 Extended Outlook (GFS + ECMWF Only) -->
+        <section class="bg-slate-900/60 border border-slate-800/80 rounded-xl p-5 opacity-90">
+            <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 mb-4">
+                <div>
+                    <div class="flex items-center gap-2 flex-wrap">
+                        <h2 class="text-base font-bold text-slate-300">Days 8–15 Trend Only (Low Confidence)</h2>
+                        <span class="px-2 py-0.5 rounded bg-slate-800 border border-slate-700 text-slate-400 text-[10px] font-semibold uppercase tracking-wider">GFS + ECMWF Only</span>
+                    </div>
+                    <p class="text-xs text-slate-500 mt-0.5">Extended outlook separated from the 4-model Days 1–7 ensemble chart.</p>
+                </div>
+                <div id="extTotalsSummary" class="text-xs font-mono text-slate-400">Days 8–15 Mean: --</div>
+            </div>
+            <div class="relative w-full h-[220px] sm:h-[260px]">
+                <canvas id="extendedChart"></canvas>
+            </div>
+        </section>
+
+        <!-- Footer -->
+        <footer class="text-center text-[11px] text-slate-500 pt-2 pb-6">
+            Live data via Open-Meteo API • 15-minute localStorage cache • Zero backend • Verify official UAC avalanche &amp; resort forecasts before heading out.
+        </footer>
+    </div>
+
+    <script>
+        /* ============================================================================
+         * 1. CONFIGURATION & CONSTANTS
+         * ============================================================================ */
+        const RESORTS = [
+            {
+                id: 'alta',
+                name: 'Alta',
+                lat: 40.5884,
+                lon: -111.6379,
+                elevations: { base: 8530, mid: 9500, summit: 10550 }
+            },
+            {
+                id: 'snowbird',
+                name: 'Snowbird',
+                lat: 40.5830,
+                lon: -111.6555,
+                elevations: { base: 7760, mid: 9400, summit: 11000 }
+            }
+        ];
+
+        const MODELS = [
+            { id: 'gfs_seamless', label: 'GFS', fullName: 'NOAA GFS', color: '#22d3ee' },
+            { id: 'ecmwf_ifs025', label: 'ECMWF', fullName: 'ECMWF IFS', color: '#34d399' },
+            { id: 'gem_seamless', label: 'GEM', fullName: 'CMC GEM', color: '#fbbf24' },
+            { id: 'icon_seamless', label: 'ICON', fullName: 'DWD ICON', color: '#fb7185' }
+        ];
+
+        const SHORT_RANGE_MODELS = [
+            { id: 'ncep_rrfs_conus', label: 'RRFS', color: '#38bdf8' },
+            { id: 'ncep_nbm_conus', label: 'NBM', color: '#a78bfa' }
+        ];
+
+        const EXTENDED_MODELS = [
+            { id: 'gfs_seamless', label: 'GFS', color: '#22d3ee' },
+            { id: 'ecmwf_ifs025', label: 'ECMWF', color: '#34d399' }
+        ];
+
+        const CACHE_TTL_MS = 15 * 60 * 1000;
+        const CACHE_PREFIX = 'lcc_storm_v3_';
+        const FT_TO_M = 0.3048;
+
+        /* ============================================================================
+         * 2. APPLICATION STATE
+         * ============================================================================ */
+        const state = {
+            selectedResortId: 'alta',
+            elevationKey: 'summit',
+            chartMode: 'cumulative',
+            rankBy: 'h72',
+            autoTempSlr: true,
+            manualSlr: 12,
+            dataStore: {},
+            summitStore: {},
+            shortRangeStore: {},
+            extendedStore: {},
+            chartInstance: null,
+            extendedChartInstance: null
+        };
+
+        /* ============================================================================
+         * 3. CACHE HELPERS (15-Minute localStorage TTL)
+         * ============================================================================ */
+        function makeCacheKey(keyA, keyB) {
+            return `${CACHE_PREFIX}${keyA}_${keyB}`;
+        }
+
+        function readCache(keyA, keyB) {
+            try {
+                const raw = localStorage.getItem(makeCacheKey(keyA, keyB));
+                if (!raw) return null;
+                const parsed = JSON.parse(raw);
+                if (!parsed || !parsed.timestamp || !parsed.payload) return null;
+                if (Date.now() - parsed.timestamp > CACHE_TTL_MS) return null;
+                return parsed;
+            } catch (e) {
+                return null;
+            }
+        }
+
+        function writeCache(keyA, keyB, payload) {
+            try {
+                localStorage.setItem(
+                    makeCacheKey(keyA, keyB),
+                    JSON.stringify({ timestamp: Date.now(), payload })
+                );
+            } catch (e) {
+                console.warn('localStorage write skipped:', e);
+            }
+        }
+
+        /* ============================================================================
+         * 4. SLR ENGINE & FORMATTING HELPERS
+         * ============================================================================ */
+        function getAutoSlrFromTemp(tempF) {
+            if (tempF === null || tempF === undefined || Number.isNaN(tempF)) return 12;
+            if (tempF >= 34) return 8;
+            if (tempF >= 30) return 10;
+            if (tempF >= 26) return 12;
+            if (tempF >= 20) return 14;
+            if (tempF >= 14) return 16;
+            if (tempF >= 8) return 18;
+            return 20;
+        }
+
+        function computeModelHourlySnow(modelData) {
+            const len = (modelData && modelData.time) ? modelData.time.length : 0;
+            const out = new Array(len).fill(0);
+            for (let i = 0; i < len; i++) {
+                const swe = Number(modelData.precipitation[i] || 0);
+                const tempF = modelData.temperature_2m ? modelData.temperature_2m[i] : null;
+                const slr = state.autoTempSlr ? getAutoSlrFromTemp(tempF) : state.manualSlr;
+                out[i] = swe * slr;
+            }
+            return out;
+        }
+
+        function computeCumulative(arr) {
+            let running = 0;
+            return arr.map((v) => {
+                running += v || 0;
+                return Number(running.toFixed(2));
+            });
+        }
+
+        function sumSlice(arr, hours) {
+            const endIdx = Math.min(arr.length, hours);
+            let s = 0;
+            for (let i = 0; i < endIdx; i++) {
+                s += arr[i] || 0;
+            }
+            return s;
+        }
+
+        function sumSliceRange(arr, startIdx, hours) {
+            const endIdx = Math.min(arr.length, startIdx + hours);
+            let s = 0;
+            for (let i = startIdx; i < endIdx; i++) {
+                s += arr[i] || 0;
+            }
+            return s;
+        }
+
+        function findCurrentDenverHourIdx(isoTimes) {
+            if (!isoTimes || isoTimes.length === 0) return 0;
+            const nowMs = Date.now();
+            const idx = isoTimes.findIndex((t) => new Date(t).getTime() >= nowMs - 3600000);
+            return idx >= 0 ? idx : 0;
+        }
+
+        function formatChartLabels(isoTimes) {
+            const days = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+            return isoTimes.map((iso) => {
+                const d = new Date(iso);
+                const dayName = days[d.getDay()];
+                const mon = d.getMonth() + 1;
+                const dayNum = d.getDate();
+                const hr24 = d.getHours();
+                const suffix = hr24 >= 12 ? 'p' : 'a';
+                const hr12 = hr24 % 12 === 0 ? 12 : hr24 % 12;
+                return `${dayName} ${mon}/${dayNum} ${hr12}${suffix}`;
+            });
+        }
+
+        /* ============================================================================
+         * 5. OPEN-METEO API FETCHERS
+         * ============================================================================ */
+        async function fetchResortElevationData(resort, elevKey, forceRefresh) {
+            const storeKey = `${resort.id}_${elevKey}`;
+            if (!forceRefresh) {
+                const cached = readCache(resort.id, elevKey);
+                if (cached) {
+                    state.dataStore[storeKey] = cached.payload;
+                    if (elevKey === 'summit') {
+                        state.summitStore[resort.id] = cached.payload;
+                    }
+                    return { source: 'cache', timestamp: cached.timestamp };
+                }
+            }
+
+            const elevMeters = Math.round(resort.elevations[elevKey] * FT_TO_M);
+            const url = new URL('https://api.open-meteo.com/v1/forecast');
+            url.searchParams.set('latitude', resort.lat);
+            url.searchParams.set('longitude', resort.lon);
+            url.searchParams.set('elevation', elevMeters);
+            url.searchParams.set('hourly', 'temperature_2m,precipitation,wind_gusts_10m,freezing_level_height,cloud_cover');
+            url.searchParams.set('temperature_unit', 'fahrenheit');
+            url.searchParams.set('wind_speed_unit', 'mph');
+            url.searchParams.set('precipitation_unit', 'inch');
+            url.searchParams.set('forecast_days', '7');
+            url.searchParams.set('timezone', 'America/Denver');
+            url.searchParams.set('models', MODELS.map((m) => m.id).join(','));
+
+            const res = await fetch(url.toString());
+            if (!res.ok) {
+                throw new Error(`Open-Meteo HTTP ${res.status} for ${resort.name} (${elevKey})`);
+            }
+            const json = await res.json();
+            const hourly = json.hourly;
+            const time = hourly.time || [];
+
+            const payload = { resortId: resort.id, elevKey, models: {} };
+            MODELS.forEach((model) => {
+                const suffix = `_${model.id}`;
+                const getSeries = (varName) => hourly[`${varName}${suffix}`] || hourly[varName] || [];
+                payload.models[model.id] = {
+                    modelId: model.id,
+                    time,
+                    temperature_2m: getSeries('temperature_2m'),
+                    precipitation: getSeries('precipitation'),
+                    wind_gusts_10m: getSeries('wind_gusts_10m'),
+                    freezing_level_ft: getSeries('freezing_level_height'),
+                    cloud_cover: getSeries('cloud_cover')
+                };
+            });
+
+            state.dataStore[storeKey] = payload;
+            if (elevKey === 'summit') {
+                state.summitStore[resort.id] = payload;
+            }
+            writeCache(resort.id, elevKey, payload);
+            return { source: 'live', timestamp: Date.now() };
+        }
+
+        async function fetchShortRangeData(resort, elevKey, forceRefresh) {
+            const storeKey = `${resort.id}_${elevKey}`;
+            const cacheKey = `sr_${storeKey}`;
+            if (!forceRefresh) {
+                const cached = readCache(cacheKey, '24h');
+                if (cached) {
+                    state.shortRangeStore[storeKey] = cached.payload;
+                    return { source: 'cache', timestamp: cached.timestamp };
+                }
+            }
+
+            const elevMeters = Math.round(resort.elevations[elevKey] * FT_TO_M);
+            const url = new URL('https://api.open-meteo.com/v1/forecast');
+            url.searchParams.set('latitude', resort.lat);
+            url.searchParams.set('longitude', resort.lon);
+            url.searchParams.set('elevation', elevMeters);
+            url.searchParams.set('hourly', 'temperature_2m,precipitation,wind_gusts_10m,freezing_level_height,cloud_cover');
+            url.searchParams.set('temperature_unit', 'fahrenheit');
+            url.searchParams.set('wind_speed_unit', 'mph');
+            url.searchParams.set('precipitation_unit', 'inch');
+            url.searchParams.set('forecast_days', '2');
+            url.searchParams.set('timezone', 'America/Denver');
+            url.searchParams.set('models', SHORT_RANGE_MODELS.map((m) => m.id).join(','));
+
+            const res = await fetch(url.toString());
+            if (!res.ok) {
+                throw new Error(`Short-Range HTTP ${res.status}`);
+            }
+            const json = await res.json();
+            const hourly = json.hourly;
+            const time = hourly.time || [];
+
+            const payload = { resortId: resort.id, elevKey, models: {} };
+            SHORT_RANGE_MODELS.forEach((m) => {
+                const suffix = `_${m.id}`;
+                const getSeries = (varName) => hourly[`${varName}${suffix}`] || hourly[varName] || [];
+                payload.models[m.id] = {
+                    time,
+                    temperature_2m: getSeries('temperature_2m'),
+                    precipitation: getSeries('precipitation'),
+                    wind_gusts_10m: getSeries('wind_gusts_10m'),
+                    freezing_level_ft: getSeries('freezing_level_height'),
+                    cloud_cover: getSeries('cloud_cover')
+                };
+            });
+
+            state.shortRangeStore[storeKey] = payload;
+            writeCache(cacheKey, '24h', payload);
+            return { source: 'live', timestamp: Date.now() };
+        }
+
+        async function fetchExtendedData(resort, elevKey, forceRefresh) {
+            const storeKey = `${resort.id}_${elevKey}`;
+            const cacheKey = `ext_${storeKey}`;
+            if (!forceRefresh) {
+                const cached = readCache(cacheKey, '16d');
+                if (cached) {
+                    state.extendedStore[storeKey] = cached.payload;
+                    return { source: 'cache', timestamp: cached.timestamp };
+                }
+            }
+
+            const elevMeters = Math.round(resort.elevations[elevKey] * FT_TO_M);
+            const url = new URL('https://api.open-meteo.com/v1/forecast');
+            url.searchParams.set('latitude', resort.lat);
+            url.searchParams.set('longitude', resort.lon);
+            url.searchParams.set('elevation', elevMeters);
+            url.searchParams.set('hourly', 'temperature_2m,precipitation');
+            url.searchParams.set('temperature_unit', 'fahrenheit');
+            url.searchParams.set('precipitation_unit', 'inch');
+            url.searchParams.set('forecast_days', '16');
+            url.searchParams.set('timezone', 'America/Denver');
+            url.searchParams.set('models', EXTENDED_MODELS.map((m) => m.id).join(','));
+
+            const res = await fetch(url.toString());
+            if (!res.ok) {
+                throw new Error(`Extended HTTP ${res.status}`);
+            }
+            const json = await res.json();
+            const hourly = json.hourly;
+            const time = hourly.time || [];
+
+            const payload = { resortId: resort.id, elevKey, models: {} };
+            EXTENDED_MODELS.forEach((m) => {
+                const suffix = `_${m.id}`;
+                const getSeries = (varName) => hourly[`${varName}${suffix}`] || hourly[varName] || [];
+                payload.models[m.id] = {
+                    time,
+                    temperature_2m: getSeries('temperature_2m'),
+                    precipitation: getSeries('precipitation')
+                };
+            });
+
+            state.extendedStore[storeKey] = payload;
+            writeCache(cacheKey, '16d', payload);
+            return { source: 'live', timestamp: Date.now() };
+        }
+
+        async function loadAllData(forceRefresh = false) {
+            setLoading(true);
+            hideError();
+
+            try {
+                const tasks = [];
+                let anyLive = false;
+                let oldestTs = Date.now();
+
+                for (const resort of RESORTS) {
+                    tasks.push(
+                        fetchResortElevationData(resort, state.elevationKey, forceRefresh).then((meta) => {
+                            if (meta.source === 'live') anyLive = true;
+                            if (meta.timestamp < oldestTs) oldestTs = meta.timestamp;
+                        })
+                    );
+                    if (state.elevationKey !== 'summit') {
+                        tasks.push(
+                            fetchResortElevationData(resort, 'summit', forceRefresh).then((meta) => {
+                                if (meta.source === 'live') anyLive = true;
+                                if (meta.timestamp < oldestTs) oldestTs = meta.timestamp;
+                            })
+                        );
+                    }
+                    tasks.push(
+                        fetchShortRangeData(resort, state.elevationKey, forceRefresh).catch((e) => {
+                            console.warn('SR fetch skipped:', e);
+                        })
+                    );
+                    tasks.push(
+                        fetchExtendedData(resort, state.elevationKey, forceRefresh).catch((e) => {
+                            console.warn('EXT fetch skipped:', e);
+                        })
+                    );
+                }
+
+                await Promise.all(tasks);
+
+                const badge = document.getElementById('cacheStatusBadge');
+                const timeStr = new Date(oldestTs).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
+                if (anyLive) {
+                    badge.textContent = `Live • Updated ${timeStr}`;
+                    badge.className = 'px-2.5 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-500/30 text-emerald-300 text-[11px] font-semibold';
+                } else {
+                    badge.textContent = `Cached (${timeStr})`;
+                    badge.className = 'px-2.5 py-0.5 rounded-full bg-cyan-500/15 border border-cyan-500/30 text-cyan-300 text-[11px] font-semibold';
+                }
+
+                renderAll();
+            } catch (err) {
+                console.error(err);
+                showError(err.message || 'Failed to fetch weather data from Open-Meteo.');
+            } finally {
+                setLoading(false);
+            }
+        }
+
+        /* ============================================================================
+         * 6. METRICS COMPUTATION
+         * ============================================================================ */
+        function computeResortMetrics(resort) {
+            const payload = state.dataStore[`${resort.id}_${state.elevationKey}`];
+            const summitPayload = state.summitStore[resort.id] || payload;
+            if (!payload) return null;
+
+            const refTimes = payload.models[MODELS[0].id].time || [];
+            const nowIdx = findCurrentDenverHourIdx(refTimes);
+            const perModelHourly = {};
+            const perModelTotals = {};
+
+            MODELS.forEach((m) => {
+                const hourlySnow = computeModelHourlySnow(payload.models[m.id]);
+                perModelHourly[m.id] = hourlySnow;
+                perModelTotals[m.id] = {
+                    h24: sumSliceRange(hourlySnow, nowIdx, 24),
+                    h48: sumSliceRange(hourlySnow, nowIdx, 48),
+                    h72: sumSliceRange(hourlySnow, nowIdx, 72),
+                    h168: sumSlice(hourlySnow, 168)
+                };
+            });
+
+            const ensembleHourly = refTimes.map((_, i) => {
+                const sum = MODELS.reduce((acc, m) => acc + (perModelHourly[m.id][i] || 0), 0);
+                return sum / MODELS.length;
+            });
+
+            const h24 = sumSliceRange(ensembleHourly, nowIdx, 24);
+            const h48 = sumSliceRange(ensembleHourly, nowIdx, 48);
+            const h72 = sumSliceRange(ensembleHourly, nowIdx, 72);
+            const h168 = sumSlice(ensembleHourly, 168);
+
+            /* Peak Summit Wind Gusts (48h rolling from nowIdx) */
+            let maxSummitGust48 = 0;
+            MODELS.forEach((m) => {
+                const gusts = (summitPayload.models[m.id] && summitPayload.models[m.id].wind_gusts_10m) || [];
+                const endIdx = Math.min(gusts.length, nowIdx + 48);
+                for (let i = nowIdx; i < endIdx; i++) {
+                    if (gusts[i] !== null && gusts[i] > maxSummitGust48) {
+                        maxSummitGust48 = gusts[i];
+                    }
+                }
+            });
+
+            /* 48h Freezing Level: Average & Peak (Warmest) in feet, rolling from nowIdx */
+            let freezeSum = 0;
+            let freezeCount = 0;
+            let peakFreeze48Ft = -Infinity;
+            MODELS.forEach((m) => {
+                const fl = (payload.models[m.id] && payload.models[m.id].freezing_level_ft) || [];
+                const endIdx = Math.min(fl.length, nowIdx + 48);
+                for (let i = nowIdx; i < endIdx; i++) {
+                    if (fl[i] !== null && !Number.isNaN(fl[i])) {
+                        freezeSum += fl[i];
+                        freezeCount++;
+                        if (fl[i] > peakFreeze48Ft) {
+                            peakFreeze48Ft = fl[i];
+                        }
+                    }
+                }
+            });
+            const avgFreeze48Ft = freezeCount > 0 ? freezeSum / freezeCount : 0;
+            if (peakFreeze48Ft === -Infinity) peakFreeze48Ft = avgFreeze48Ft;
+
+            /* Daytime average cloud cover (next 24h rolling from nowIdx, hours 8-18) for Bluebird check */
+            let cloudSum = 0;
+            let cloudCount = 0;
+            MODELS.forEach((m) => {
+                const cc = (payload.models[m.id] && payload.models[m.id].cloud_cover) || [];
+                const endIdx = Math.min(cc.length, nowIdx + 24);
+                for (let i = nowIdx; i < endIdx; i++) {
+                    const hr = new Date(refTimes[i]).getHours();
+                    if (hr >= 8 && hr <= 18 && cc[i] !== null && !Number.isNaN(cc[i])) {
+                        cloudSum += cc[i];
+                        cloudCount++;
+                    }
+                }
+            });
+            const daytimeAvgCloud24 = cloudCount > 0 ? cloudSum / cloudCount : 100;
+
+            const snowPass = h48 >= 6.0;
+            const windPass = maxSummitGust48 < 40;
+            const freezePass = peakFreeze48Ft < resort.elevations.base;
+
+            let tier = 'hold';
+            let tierLabel = 'HOLD / NO-GO';
+            let tierHeadline = 'HOLD / NO-GO';
+            let tierSubtext = !freezePass
+                ? `Peak freezing level (${Math.round(peakFreeze48Ft).toLocaleString()} ft) exceeds base (${resort.elevations.base.toLocaleString()} ft).`
+                : 'Low snow accumulation in the next 48 hours.';
+
+            if (h24 >= 3.0 && daytimeAvgCloud24 < 25 && maxSummitGust48 < 35 && freezePass) {
+                tier = 'bluebird';
+                tierLabel = 'BLUEBIRD POWDER';
+                tierHeadline = 'BLUEBIRD POWDER';
+                tierSubtext = `Clear skies (${Math.round(daytimeAvgCloud24)}% clouds), fresh snow, light gusts & cold temps.`;
+            } else if (h48 >= 6.0 && freezePass && windPass) {
+                tier = 'go';
+                tierLabel = 'GO — STORM DAY';
+                tierHeadline = 'GO — STORM DAY';
+                tierSubtext = 'All 3 storm-day criteria are met for the next 48 hours.';
+            } else if (h48 >= 6.0 && freezePass && !windPass) {
+                tier = 'wind_risk';
+                tierLabel = 'POWDER / WIND RISK';
+                tierHeadline = 'POWDER / WIND RISK';
+                tierSubtext = 'Expect delayed upper lifts — target protected trees';
+            }
+
+            return {
+                resort,
+                times: refTimes,
+                perModelHourly,
+                perModelTotals,
+                ensembleHourly,
+                totals: { h24, h48, h72, h168 },
+                stormDoor: {
+                    tier,
+                    tierLabel,
+                    tierHeadline,
+                    tierSubtext,
+                    snow48: h48,
+                    snowPass,
+                    maxSummitGust48,
+                    windPass,
+                    avgFreeze48Ft,
+                    peakFreeze48Ft,
+                    freezePass,
+                    daytimeAvgCloud24
+                }
+            };
+        }
+
+        /* ============================================================================
+         * 7. RENDER FUNCTIONS
+         * ============================================================================ */
+        function renderAll() {
+            const metricsList = RESORTS.map((r) => computeResortMetrics(r)).filter(Boolean);
+            if (metricsList.length === 0) return;
+
+            renderLeaderboard(metricsList);
+            const selectedMetrics = metricsList.find((m) => m.resort.id === state.selectedResortId) || metricsList[0];
+            renderShortRangeCard(selectedMetrics.resort);
+            renderChart(selectedMetrics);
+            renderModelSummary(selectedMetrics);
+            renderStormDoorBadge(selectedMetrics);
+            renderStormCycles(selectedMetrics.resort);
+            renderExtendedChart(selectedMetrics.resort);
+        }
+
+        function renderLeaderboard(metricsList) {
+            const sorted = [...metricsList].sort((a, b) => b.totals[state.rankBy] - a.totals[state.rankBy]);
+            const tbody = document.getElementById('leaderboardBody');
+            tbody.innerHTML = '';
+
+            sorted.forEach((m, idx) => {
+                const isSelected = m.resort.id === state.selectedResortId;
+                const tr = document.createElement('tr');
+                tr.className = `cursor-pointer transition-colors ${isSelected ? 'bg-cyan-500/10' : 'hover:bg-slate-800/50'}`;
+                tr.addEventListener('click', () => {
+                    state.selectedResortId = m.resort.id;
+                    renderAll();
+                });
+
+                const badgeClasses = {
+                    bluebird: 'bg-sky-500/15 text-sky-300 border-sky-500/40',
+                    go: 'bg-emerald-500/15 text-emerald-300 border-emerald-500/40',
+                    wind_risk: 'bg-amber-500/15 text-amber-300 border-amber-500/40',
+                    hold: 'bg-rose-500/15 text-rose-300 border-rose-500/40'
+                }[m.stormDoor.tier];
+
+                tr.innerHTML = `
+                    <td class="py-3.5 px-4 font-mono text-xs text-slate-400">#${idx + 1}</td>
+                    <td class="py-3.5 px-4">
+                        <div class="font-bold text-white flex items-center gap-2">
+                            <span>${m.resort.name}</span>
+                            ${isSelected ? '<span class="text-[10px] px-1.5 py-0.5 rounded bg-cyan-500/20 text-cyan-300 uppercase">Viewing</span>' : ''}
+                        </div>
+                        <div class="text-[11px] text-slate-400 font-mono">${m.resort.elevations[state.elevationKey].toLocaleString()} ft (${state.elevationKey})</div>
+                    </td>
+                    <td class="py-3.5 px-4 text-right font-mono font-semibold text-slate-200">${m.totals.h24.toFixed(1)}"</td>
+                    <td class="py-3.5 px-4 text-right font-mono font-semibold text-cyan-300">${m.totals.h72.toFixed(1)}"</td>
+                    <td class="py-3.5 px-4 text-right font-mono font-semibold text-white">${m.totals.h168.toFixed(1)}"</td>
+                    <td class="py-3.5 px-4 text-right font-mono text-xs text-slate-300">${Math.round(m.stormDoor.maxSummitGust48)} mph</td>
+                    <td class="py-3.5 px-4">
+                        <span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold border ${badgeClasses}">● ${m.stormDoor.tierLabel}</span>
+                    </td>
+                `;
+                tbody.appendChild(tr);
+            });
+        }
+
+        function renderShortRangeCard(resort) {
+            const payload = state.shortRangeStore[`${resort.id}_${state.elevationKey}`];
+            const subtitle = document.getElementById('shortRangeSubtitle');
+            if (!payload) {
+                document.getElementById('srSnowVal').textContent = 'N/A';
+                document.getElementById('srGustVal').textContent = 'N/A';
+                document.getElementById('srFreezeVal').textContent = 'N/A';
+                document.getElementById('srCloudVal').textContent = 'N/A';
+                subtitle.textContent = 'High-res data unavailable';
+                return;
+            }
+
+            const refTimes = payload.models[SHORT_RANGE_MODELS[0].id].time || [];
+            const startIdx = findCurrentDenverHourIdx(refTimes);
+            const endIdx = Math.min(refTimes.length, startIdx + 24);
+
+            const startLabel = refTimes[startIdx] ? refTimes[startIdx].slice(5, 16).replace('T', ' ') : 'Now';
+            subtitle.textContent = `${resort.name} (${state.elevationKey.toUpperCase()}) • ${startLabel} → +24h`;
+
+            let snowSum = 0;
+            let peakGust = 0;
+            let minFreeze = Infinity;
+            let maxFreeze = -Infinity;
+            let peakCloud = 0;
+            let modelCount = 0;
+
+            SHORT_RANGE_MODELS.forEach((m) => {
+                const d = payload.models[m.id];
+                if (!d || !d.time.length) return;
+                modelCount++;
+                for (let i = startIdx; i < endIdx; i++) {
+                    const swe = Number(d.precipitation[i] || 0);
+                    const slr = state.autoTempSlr ? getAutoSlrFromTemp(d.temperature_2m[i]) : state.manualSlr;
+                    snowSum += swe * slr;
+                    if (d.wind_gusts_10m[i] !== null && d.wind_gusts_10m[i] > peakGust) {
+                        peakGust = d.wind_gusts_10m[i];
+                    }
+                    if (d.freezing_level_ft[i] !== null && !Number.isNaN(d.freezing_level_ft[i])) {
+                        if (d.freezing_level_ft[i] < minFreeze) minFreeze = d.freezing_level_ft[i];
+                        if (d.freezing_level_ft[i] > maxFreeze) maxFreeze = d.freezing_level_ft[i];
+                    }
+                    if (d.cloud_cover[i] !== null && d.cloud_cover[i] > peakCloud) {
+                        peakCloud = d.cloud_cover[i];
+                    }
+                }
+            });
+
+            const meanSnow = modelCount > 0 ? snowSum / modelCount : 0;
+            document.getElementById('srSnowVal').textContent = `${meanSnow.toFixed(1)}"`;
+            document.getElementById('srGustVal').textContent = `${Math.round(peakGust)} mph`;
+            document.getElementById('srFreezeVal').textContent = minFreeze === Infinity
+                ? '--'
+                : `${Math.round(minFreeze).toLocaleString()}–${Math.round(maxFreeze).toLocaleString()}'`;
+            document.getElementById('srCloudVal').textContent = `${Math.round(peakCloud)}%`;
+        }
+
+        function renderChart(metrics) {
+            const labels = formatChartLabels(metrics.times);
+            const isCum = state.chartMode === 'cumulative';
+
+            document.getElementById('chartSubtitle').textContent =
+                `${metrics.resort.name} • ${state.elevationKey.toUpperCase()} (${metrics.resort.elevations[state.elevationKey].toLocaleString()} ft) • ${isCum ? 'Cumulative' : 'Hourly'} Snowfall`;
+
+            const datasets = MODELS.map((m) => ({
+                label: m.label,
+                data: isCum ? computeCumulative(metrics.perModelHourly[m.id]) : metrics.perModelHourly[m.id].map((v) => Number(v.toFixed(2))),
+                borderColor: m.color,
+                backgroundColor: m.color,
+                borderWidth: 2,
+                pointRadius: 0,
+                tension: 0.25,
+                fill: false
+            }));
+
+            datasets.push({
+                label: 'Ensemble Mean',
+                data: isCum ? computeCumulative(metrics.ensembleHourly) : metrics.ensembleHourly.map((v) => Number(v.toFixed(2))),
+                borderColor: '#f8fafc',
+                borderWidth: 2.5,
+                borderDash: [5, 4],
+                pointRadius: 0,
+                tension: 0.25,
+                fill: false
+            });
+
+            const ctx = document.getElementById('ensembleChart').getContext('2d');
+            if (state.chartInstance) {
+                state.chartInstance.destroy();
+            }
+
+            state.chartInstance = new Chart(ctx, {
+                type: 'line',
+                data: { labels, datasets },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    interaction: { mode: 'index', intersect: false },
+                    plugins: {
+                        legend: {
+                            position: 'top',
+                            labels: { color: '#cbd5e1', usePointStyle: true, boxWidth: 8, font: { size: 11 } }
+                        },
+                        tooltip: {
+                            backgroundColor: '#0f172a',
+                            titleColor: '#f8fafc',
+                            bodyColor: '#cbd5e1',
+                            borderColor: '#334155',
+                            borderWidth: 1,
+                            callbacks: {
+                                label: (context) => `${context.dataset.label}: ${context.parsed.y.toFixed(2)}"`
+                            }
+                        }
+                    },
+                    scales: {
+                        x: {
+                            grid: { color: 'rgba(51, 65, 85, 0.25)' },
+                            ticks: { color: '#94a3b8', maxTicksLimit: 9, font: { size: 10 } }
+                        },
+                        y: {
+                            beginAtZero: true,
+                            grid: { color: 'rgba(51, 65, 85, 0.25)' },
+                            ticks: { color: '#94a3b8', font: { size: 10 }, callback: (v) => `${v}"` }
+                        }
+                    }
+                }
+            });
+        }
+
+        function renderModelSummary(metrics) {
+            const grid = document.getElementById('modelSummaryGrid');
+            grid.innerHTML = '';
+            MODELS.forEach((m) => {
+                const t = metrics.perModelTotals[m.id];
+                const card = document.createElement('div');
+                card.className = 'p-2.5 rounded-lg bg-slate-950/70 border border-slate-800';
+                card.innerHTML = `
+                    <div class="flex items-center gap-1.5 text-[11px] font-bold" style="color:${m.color}">
+                        <span class="w-2 h-2 rounded-full" style="background:${m.color}"></span>
+                        <span>${m.label}</span>
+                    </div>
+                    <div class="text-base font-mono font-extrabold text-white mt-0.5">${t.h168.toFixed(1)}"</div>
+                    <div class="text-[10px] font-mono text-slate-400">24h: ${t.h24.toFixed(1)}" • 72h: ${t.h72.toFixed(1)}"</div>
+                `;
+                grid.appendChild(card);
+            });
+        }
+
+        function renderStormDoorBadge(metrics) {
+            const sd = metrics.stormDoor;
+            const mainBadge = document.getElementById('stormDoorMainBadge');
+            const banner = document.getElementById('stormDoorBanner');
+            const headline = document.getElementById('stormDoorHeadline');
+            const subtext = document.getElementById('stormDoorSubtext');
+
+            const styles = {
+                bluebird: {
+                    badge: 'bg-sky-500/20 text-sky-300 border-sky-500/50',
+                    banner: 'bg-sky-950/50 border-sky-500/40 text-sky-200'
+                },
+                go: {
+                    badge: 'bg-emerald-500/20 text-emerald-300 border-emerald-500/50',
+                    banner: 'bg-emerald-950/50 border-emerald-500/40 text-emerald-200'
+                },
+                wind_risk: {
+                    badge: 'bg-amber-500/20 text-amber-300 border-amber-500/50',
+                    banner: 'bg-amber-950/40 border-amber-500/40 text-amber-200'
+                },
+                hold: {
+                    badge: 'bg-rose-500/20 text-rose-300 border-rose-500/50',
+                    banner: 'bg-rose-950/40 border-rose-500/40 text-rose-200'
+                }
+            }[sd.tier];
+
+            mainBadge.textContent = sd.tierLabel;
+            mainBadge.className = `px-3 py-1 rounded-full text-[11px] font-extrabold tracking-wider uppercase border ${styles.badge}`;
+            banner.className = `rounded-xl p-4 border text-center transition-colors ${styles.banner}`;
+            headline.textContent = sd.tierHeadline;
+            subtext.textContent = sd.tierSubtext;
+
+            const setCrit = (iconId, pass) => {
+                const el = document.getElementById(iconId);
+                el.textContent = pass ? '✓' : '✕';
+                el.className = `mt-0.5 shrink-0 w-5 h-5 rounded-full flex items-center justify-center text-xs font-bold ${
+                    pass ? 'bg-emerald-500/20 text-emerald-300' : 'bg-rose-500/20 text-rose-300'
+                }`;
+            };
+
+            setCrit('critSnowIcon', sd.snowPass);
+            document.getElementById('critSnowVal').textContent = `${sd.snow48.toFixed(1)}"`;
+            document.getElementById('critSnowVal').className = `text-xs font-mono font-bold ${sd.snowPass ? 'text-emerald-300' : 'text-rose-300'}`;
+
+            setCrit('critWindIcon', sd.windPass);
+            document.getElementById('critWindVal').textContent = `${Math.round(sd.maxSummitGust48)} mph`;
+            document.getElementById('critWindVal').className = `text-xs font-mono font-bold ${sd.windPass ? 'text-emerald-300' : 'text-rose-300'}`;
+
+            setCrit('critFreezeIcon', sd.freezePass);
+            document.getElementById('critFreezeVal').textContent = `${Math.round(sd.peakFreeze48Ft).toLocaleString()} ft`;
+            document.getElementById('critFreezeVal').className = `text-xs font-mono font-bold ${sd.freezePass ? 'text-emerald-300' : 'text-rose-300'}`;
+            document.getElementById('critFreezeTarget').textContent = `Target: Peak < Base (${metrics.resort.elevations.base.toLocaleString()} ft)`;
+            document.getElementById('critFreezeAvg').textContent = `48h Avg: ${Math.round(sd.avgFreeze48Ft).toLocaleString()} ft`;
+        }
+
+        function renderExtendedChart(resort) {
+            const payload = state.extendedStore[`${resort.id}_${state.elevationKey}`];
+            if (!payload) return;
+
+            const refTimes = payload.models[EXTENDED_MODELS[0].id].time || [];
+            const startIdx = Math.min(168, refTimes.length);
+            const sliceTimes = refTimes.slice(startIdx);
+            const labels = formatChartLabels(sliceTimes);
+
+            const datasets = EXTENDED_MODELS.map((m) => {
+                const rawSnow = computeModelHourlySnow(payload.models[m.id]).slice(startIdx);
+                return {
+                    label: `${m.label} (Days 8–15)`,
+                    data: computeCumulative(rawSnow),
+                    borderColor: m.color,
+                    borderWidth: 1.8,
+                    pointRadius: 0,
+                    tension: 0.25,
+                    fill: false
+                };
+            });
+
+            const meanTotal = datasets.reduce((acc, ds) => acc + (ds.data[ds.data.length - 1] || 0), 0) / datasets.length;
+            document.getElementById('extTotalsSummary').textContent = `Days 8–15 Mean: ${meanTotal.toFixed(1)}"`;
+
+            const ctx = document.getElementById('extendedChart').getContext('2d');
+            if (state.extendedChartInstance) {
+                state.extendedChartInstance.destroy();
+            }
+
+            state.extendedChartInstance = new Chart(ctx, {
+                type: 'line',
+                data: { labels, datasets },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    interaction: { mode: 'index', intersect: false },
+                    plugins: {
+                        legend: {
+                            position: 'top',
+                            labels: { color: '#94a3b8', usePointStyle: true, boxWidth: 8, font: { size: 11 } }
+                        },
+                        tooltip: {
+                            backgroundColor: '#0f172a',
+                            titleColor: '#cbd5e1',
+                            bodyColor: '#94a3b8',
+                            borderColor: '#334155',
+                            borderWidth: 1,
+                            callbacks: {
+                                label: (context) => `${context.dataset.label}: ${context.parsed.y.toFixed(2)}"`
+                            }
+                        }
+                    },
+                    scales: {
+                        x: {
+                            grid: { color: 'rgba(51, 65, 85, 0.2)' },
+                            ticks: { color: '#64748b', maxTicksLimit: 8, font: { size: 10 } }
+                        },
+                        y: {
+                            beginAtZero: true,
+                            grid: { color: 'rgba(51, 65, 85, 0.2)' },
+                            ticks: { color: '#64748b', font: { size: 10 }, callback: (v) => `${v}"` }
+                        }
+                    }
+                }
+            });
+        }
+
+        function renderStormCycles(resort) {
+            document.getElementById('stormCycleResortLabel').textContent = `${resort.name} • ${state.elevationKey.toUpperCase()}`;
+            const grid = document.getElementById('stormCyclesGrid');
+            const extPayload = state.extendedStore[`${resort.id}_${state.elevationKey}`];
+            if (!extPayload) {
+                grid.innerHTML = '<div class="text-xs text-slate-500 col-span-full">Extended forecast data not yet loaded.</div>';
+                return;
+            }
+
+            const times = extPayload.models[EXTENDED_MODELS[0].id].time || [];
+            const modelSnow = {};
+            EXTENDED_MODELS.forEach((m) => {
+                modelSnow[m.id] = computeModelHourlySnow(extPayload.models[m.id]);
+            });
+
+            const meanHourly = times.map((_, i) =>
+                EXTENDED_MODELS.reduce((sum, m) => sum + (modelSnow[m.id][i] || 0), 0) / EXTENDED_MODELS.length
+            );
+
+            const cycles = [];
+            let inCycle = false;
+            let start = 0;
+            let lastSnowIdx = 0;
+
+            for (let i = 0; i < meanHourly.length; i++) {
+                if (meanHourly[i] >= 0.1) {
+                    if (!inCycle) {
+                        inCycle = true;
+                        start = i;
+                    }
+                    lastSnowIdx = i;
+                } else if (inCycle && i - lastSnowIdx > 6) {
+                    cycles.push({ start, end: lastSnowIdx });
+                    inCycle = false;
+                }
+            }
+            if (inCycle) cycles.push({ start, end: lastSnowIdx });
+
+            const significant = cycles.filter((c) => {
+                let tot = 0;
+                for (let i = c.start; i <= c.end; i++) tot += meanHourly[i];
+                return tot >= 1.0;
+            });
+
+            if (significant.length === 0) {
+                grid.innerHTML = '<div class="text-xs text-slate-400 col-span-full p-4 rounded-lg bg-slate-950/60 border border-slate-800">No significant storm cycles (≥ 1.0" total with ≥ 0.1"/hr peaks) detected in Days 1–15.</div>';
+                return;
+            }
+
+            grid.innerHTML = '';
+            significant.forEach((c) => {
+                const startDay = c.start / 24 + 1;
+                const baseLeadScore = Math.max(20, 95 - Math.max(0, startDay - 1.5) * 6.5);
+
+                const modelTotals = EXTENDED_MODELS.map((m) => {
+                    let s = 0;
+                    for (let i = c.start; i <= c.end; i++) s += modelSnow[m.id][i] || 0;
+                    return s;
+                });
+                const meanTot = modelTotals.reduce((a, b) => a + b, 0) / modelTotals.length;
+                const spread = Math.max(...modelTotals) - Math.min(...modelTotals);
+                const spreadPenalty = Math.min(45, (spread / Math.max(meanTot, 1)) * 35);
+                const confidence = Math.max(5, Math.round(baseLeadScore - spreadPenalty));
+
+                const confColor = confidence >= 70
+                    ? 'text-emerald-300 border-emerald-500/40 bg-emerald-500/15'
+                    : confidence >= 45
+                        ? 'text-amber-300 border-amber-500/40 bg-amber-500/15'
+                        : 'text-rose-300 border-rose-500/40 bg-rose-500/15';
+
+                const fmtDate = (iso) => new Date(iso).toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+                const rangeStr = `${fmtDate(times[c.start])} – ${fmtDate(times[c.end])}`;
+
+                const card = document.createElement('div');
+                card.className = 'p-4 rounded-lg bg-slate-950/70 border border-slate-800 flex flex-col justify-between gap-2';
+                card.innerHTML = `
+                    <div class="flex items-center justify-between gap-2">
+                        <span class="text-xs font-semibold text-slate-200">${rangeStr}</span>
+                        <span class="px-2 py-0.5 rounded-full text-[11px] font-bold border ${confColor}">${confidence}% Conf.</span>
+                    </div>
+                    <div class="flex items-baseline justify-between mt-1">
+                        <span class="text-2xl font-mono font-extrabold text-white">${meanTot.toFixed(1)}"</span>
+                        <span class="text-[11px] font-mono text-slate-400">Spread: ${spread.toFixed(1)}"</span>
+                    </div>
+                    <div class="text-[10px] text-slate-500">Day ~${Math.round(startDay)} lead • GFS: ${modelTotals[0].toFixed(1)}" • ECMWF: ${modelTotals[1].toFixed(1)}"</div>
+                `;
+                grid.appendChild(card);
+            });
+        }
+
+        /* ============================================================================
+         * 8. UI STATE HELPERS & EVENT LISTENERS
+         * ============================================================================ */
+        function setLoading(isLoading) {
+            const btn = document.getElementById('refreshBtn');
+            btn.disabled = isLoading;
+            btn.classList.toggle('opacity-50', isLoading);
+        }
+
+        function showError(msg) {
+            document.getElementById('errorText').textContent = msg;
+            document.getElementById('errorBanner').classList.remove('hidden');
+        }
+
+        function hideError() {
+            document.getElementById('errorBanner').classList.add('hidden');
+        }
+
+        function initEventListeners() {
+            document.querySelectorAll('.elev-btn').forEach((btn) => {
+                btn.addEventListener('click', () => {
+                    state.elevationKey = btn.dataset.elev;
+                    document.querySelectorAll('.elev-btn').forEach((b) => {
+                        const active = b.dataset.elev === state.elevationKey;
+                        b.className = `elev-btn px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors ${
+                            active
+                                ? 'bg-cyan-500/20 text-cyan-300 border border-cyan-500/40'
+                                : 'text-slate-400 hover:text-white border border-transparent'
+                        }`;
+                    });
+                    loadAllData(false);
+                });
+            });
+
+            document.querySelectorAll('.rank-btn').forEach((btn) => {
+                btn.addEventListener('click', () => {
+                    state.rankBy = btn.dataset.rank;
+                    document.querySelectorAll('.rank-btn').forEach((b) => {
+                        const active = b.dataset.rank === state.rankBy;
+                        b.className = `rank-btn px-2.5 py-1 rounded text-[11px] font-semibold ${
+                            active ? 'bg-cyan-500/20 text-cyan-300' : 'text-slate-400 hover:text-white'
+                        }`;
+                    });
+                    renderAll();
+                });
+            });
+
+            document.querySelectorAll('.mode-btn').forEach((btn) => {
+                btn.addEventListener('click', () => {
+                    state.chartMode = btn.dataset.mode;
+                    document.querySelectorAll('.mode-btn').forEach((b) => {
+                        const active = b.dataset.mode === state.chartMode;
+                        b.className = `mode-btn px-2.5 py-1 rounded text-[11px] font-semibold ${
+                            active ? 'bg-cyan-500/20 text-cyan-300' : 'text-slate-400 hover:text-white'
+                        }`;
+                    });
+                    renderAll();
+                });
+            });
+
+            const autoToggle = document.getElementById('autoSlrToggle');
+            const slrSlider = document.getElementById('slrSlider');
+            const slrLabel = document.getElementById('slrValueLabel');
+            const slrBadge = document.getElementById('slrModeBadge');
+
+            autoToggle.addEventListener('change', () => {
+                state.autoTempSlr = autoToggle.checked;
+                slrSlider.disabled = state.autoTempSlr;
+                if (state.autoTempSlr) {
+                    slrLabel.textContent = 'Auto';
+                    slrBadge.textContent = 'Auto (8:1–20:1)';
+                } else {
+                    slrLabel.textContent = `${state.manualSlr}:1`;
+                    slrBadge.textContent = `Manual ${state.manualSlr}:1`;
+                }
+                renderAll();
+            });
+
+            slrSlider.addEventListener('input', () => {
+                state.manualSlr = Number(slrSlider.value);
+                if (!state.autoTempSlr) {
+                    slrLabel.textContent = `${state.manualSlr}:1`;
+                    slrBadge.textContent = `Manual ${state.manualSlr}:1`;
+                    renderAll();
+                }
+            });
+
+            document.getElementById('refreshBtn').addEventListener('click', () => loadAllData(true));
+            document.getElementById('dismissErrorBtn').addEventListener('click', hideError);
+        }
+
+        window.addEventListener('DOMContentLoaded', () => {
+            initEventListeners();
+            loadAllData(false);
+        });
+    </script>
+</body>
+</html>
