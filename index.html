@@ -1,1299 +1,2797 @@
 <!DOCTYPE html>
 <html lang="en" class="dark">
-    <link rel="manifest" href="manifest.json">
-<meta name="theme-color" content="#0f172a">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Cottonwood Canyons Storm Tracker</title>
-    <script src="https://cdn.tailwindcss.com"></script>
-    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-    <script>
-        tailwind.config = {
-            darkMode: 'class',
-            theme: {
-                extend: {
-                    fontFamily: {
-                        sans: ['Inter', 'system-ui', 'sans-serif']
-                    }
-                }
-            }
-        };
-    </script>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="theme-color" content="#020617">
+  <title>North American Storm Tracker</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+  <style>
+    :root {
+      color-scheme: dark;
+    }
+    body {
+      background-color: #020617;
+      color: #e2e8f0;
+      font-family: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+    }
+    .tooltip-container {
+      position: relative;
+      display: inline-flex;
+      align-items: center;
+    }
+    .tooltip-popover {
+      display: none;
+      position: absolute;
+      bottom: calc(100% + 8px);
+      left: 50%;
+      transform: translateX(-50%);
+      width: 240px;
+      z-index: 60;
+    }
+    .tooltip-container:hover .tooltip-popover,
+    .tooltip-container:focus-within .tooltip-popover {
+      display: block;
+    }
+    .no-scrollbar::-webkit-scrollbar {
+      display: none;
+    }
+    .no-scrollbar {
+      -ms-overflow-style: none;
+      scrollbar-width: none;
+    }
+  </style>
 </head>
-<body class="bg-slate-950 text-slate-100 min-h-screen font-sans antialiased">
-    <!-- Main Container -->
-    <div class="max-w-7xl mx-auto px-4 sm:px-6 py-5 sm:py-8 space-y-6">
+<body class="bg-slate-950 text-slate-100 min-h-screen antialiased selection:bg-sky-500/30">
 
-        <!-- Header & Controls -->
-        <header class="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4 border-b border-slate-800 pb-5">
-            <div>
-                <div class="flex items-center gap-2.5 flex-wrap">
-                    <span class="inline-flex items-center justify-center w-9 h-9 rounded-xl bg-cyan-500/15 border border-cyan-500/30 text-cyan-400 text-lg font-bold">❄</span>
-                    <h1 class="text-xl sm:text-2xl font-extrabold tracking-tight text-white">Cottonwood Canyons Storm Tracker</h1>
-                    <span id="cacheStatusBadge" class="px-2.5 py-0.5 rounded-full bg-slate-800 border border-slate-700 text-slate-300 text-[11px] font-semibold">Initializing...</span>
-                </div>
-                <p class="text-xs sm:text-sm text-slate-400 mt-1">Multi-model ensemble snow telemetry for Alta &amp; Snowbird • Imperial Units (°F, mph, in)</p>
-            </div>
+  <header class="sticky top-0 z-40 bg-slate-950/95 backdrop-blur border-b border-slate-800">
+    <div class="max-w-7xl mx-auto px-3 sm:px-4 py-2.5 flex flex-wrap items-center justify-between gap-2">
+      <div class="flex items-center gap-2 min-w-0">
+        <span class="text-sky-400 font-bold tracking-tight text-xs sm:text-sm md:text-base whitespace-nowrap">North American Storm Tracker</span>
+        <select id="regionSelect" aria-label="Select Region" class="bg-slate-900 border border-slate-700 text-slate-100 text-xs sm:text-sm rounded-lg px-2.5 py-1.5 focus:outline-none focus:ring-2 focus:ring-sky-500 max-w-[180px] sm:max-w-xs truncate"></select>
+        <span id="activeResortPill" class="hidden md:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-sky-950/80 border border-sky-700/60 text-sky-300 text-xs font-semibold truncate max-w-[200px]">Loading...</span>
+      </div>
 
-            <div class="flex flex-wrap items-center gap-2.5">
-                <!-- Elevation Tabs -->
-                <div class="inline-flex bg-slate-900 border border-slate-800 rounded-xl p-1" role="group" aria-label="Elevation Selector">
-                    <button type="button" data-elev="base" class="elev-btn px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors text-slate-400 hover:text-white">Base</button>
-                    <button type="button" data-elev="mid" class="elev-btn px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors text-slate-400 hover:text-white">Mid</button>
-                    <button type="button" data-elev="summit" class="elev-btn px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors bg-cyan-500/20 text-cyan-300 border border-cyan-500/40">Summit</button>
-                </div>
-
-                <!-- Force Refresh Button -->
-                <button id="refreshBtn" type="button" class="px-3.5 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-700 text-xs font-semibold text-slate-200 transition-colors flex items-center gap-1.5">
-                    <span>↻</span>
-                    <span>Force Refresh</span>
-                </button>
-            </div>
-        </header>
-
-        <!-- Error Banner -->
-        <div id="errorBanner" class="hidden rounded-xl bg-rose-950/60 border border-rose-500/40 p-4 text-sm text-rose-200 flex items-start justify-between gap-3">
-            <span id="errorText"></span>
-            <button id="dismissErrorBtn" type="button" class="text-rose-300 hover:text-white font-bold text-xs px-2 py-1">Dismiss</button>
+      <div class="flex items-center gap-1.5 sm:gap-2">
+        <div id="elevTabs" class="inline-flex rounded-lg bg-slate-900 border border-slate-800 p-0.5 text-xs font-medium">
+          <button type="button" data-elev="base" class="elev-btn px-2 py-1 rounded-md text-slate-400 hover:text-slate-100 transition">Base</button>
+          <button type="button" data-elev="mid" class="elev-btn px-2 py-1 rounded-md bg-sky-600 text-white transition">Mid</button>
+          <button type="button" data-elev="summit" class="elev-btn px-2 py-1 rounded-md text-slate-400 hover:text-slate-100 transition">Summit</button>
         </div>
 
-        <!-- Custom SLR Engine Bar -->
-        <section class="bg-slate-900 border border-slate-800 rounded-xl p-4 flex flex-col md:flex-row md:items-center md:justify-between gap-4">
-            <div class="flex items-center gap-3 flex-wrap">
-                <span class="text-xs font-bold uppercase tracking-wider text-cyan-400">SLR Engine</span>
-                <label class="inline-flex items-center gap-2 cursor-pointer select-none">
-                    <input id="autoSlrToggle" type="checkbox" checked class="w-4 h-4 rounded accent-cyan-500">
-                    <span class="text-xs font-semibold text-slate-200">Auto-Temp SLR (2m Temp)</span>
-                </label>
-                <span id="slrModeBadge" class="px-2 py-0.5 rounded bg-cyan-500/15 border border-cyan-500/30 text-cyan-300 text-[11px] font-mono font-semibold">Auto (8:1–20:1)</span>
-            </div>
+        <button id="refreshBtn" type="button" title="Force Refresh" class="p-1.5 rounded-lg bg-slate-900 border border-slate-700 hover:bg-slate-800 text-slate-300 hover:text-white transition">
+          <svg id="refreshIcon" class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"></path>
+          </svg>
+        </button>
 
-            <div class="flex items-center gap-3 flex-1 md:max-w-md">
-                <span class="text-[11px] font-mono text-slate-400">10:1</span>
-                <input id="slrSlider" type="range" min="10" max="20" step="1" value="12" disabled class="w-full accent-cyan-400 disabled:opacity-40 cursor-pointer">
-                <span class="text-[11px] font-mono text-slate-400">20:1</span>
-                <span id="slrValueLabel" class="w-12 text-right text-xs font-mono font-bold text-white">Auto</span>
-            </div>
-        </section>
-
-        <!-- Feature 1: Unified Storm Leaderboard -->
-        <section class="bg-slate-900 border border-slate-800 rounded-xl overflow-hidden">
-            <div class="px-5 py-4 border-b border-slate-800 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
-                <div>
-                    <h2 class="text-base font-bold text-white">Unified Storm Leaderboard</h2>
-                    <p class="text-xs text-slate-400">24h / 72h rolling from current hour • Click a resort row to inspect its multi-model spread &amp; storm breakdown.</p>
-                </div>
-                <div class="inline-flex bg-slate-950 border border-slate-800 rounded-lg p-1 self-start sm:self-auto">
-                    <button type="button" data-rank="h24" class="rank-btn px-2.5 py-1 rounded text-[11px] font-semibold text-slate-400 hover:text-white">24h</button>
-                    <button type="button" data-rank="h72" class="rank-btn px-2.5 py-1 rounded text-[11px] font-semibold bg-cyan-500/20 text-cyan-300">72h</button>
-                    <button type="button" data-rank="h168" class="rank-btn px-2.5 py-1 rounded text-[11px] font-semibold text-slate-400 hover:text-white">7-Day</button>
-                </div>
-            </div>
-            <div class="overflow-x-auto">
-                <table class="w-full text-left border-collapse">
-                    <thead>
-                        <tr class="bg-slate-950/60 text-[11px] uppercase tracking-wider text-slate-400 border-b border-slate-800">
-                            <th class="py-3 px-4">Rank</th>
-                            <th class="py-3 px-4">Resort</th>
-                            <th class="py-3 px-4 text-right">24h Mean</th>
-                            <th class="py-3 px-4 text-right">72h Mean</th>
-                            <th class="py-3 px-4 text-right">7-Day Mean</th>
-                            <th class="py-3 px-4 text-right">Summit Gust</th>
-                            <th class="py-3 px-4">4-Tier Status</th>
-                        </tr>
-                    </thead>
-                    <tbody id="leaderboardBody" class="divide-y divide-slate-800/80 text-sm">
-                        <tr>
-                            <td colspan="7" class="py-6 text-center text-slate-400 text-xs">Loading forecast data...</td>
-                        </tr>
-                    </tbody>
-                </table>
-            </div>
-        </section>
-
-        <!-- Feature 2: Rolling Next-24h High-Res Card (RRFS + NBM) -->
-        <section id="shortRangeSection" class="bg-slate-900 border border-cyan-500/30 rounded-xl p-5 shadow-lg shadow-cyan-950/20">
-            <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 mb-4">
-                <div class="flex items-center gap-2.5 flex-wrap">
-                    <span class="inline-flex h-2.5 w-2.5 rounded-full bg-cyan-400 animate-pulse"></span>
-                    <h2 class="text-base font-bold text-white">Next 24h High-Res (RRFS + NBM)</h2>
-                    <span class="px-2 py-0.5 rounded-full bg-cyan-500/15 border border-cyan-500/30 text-cyan-300 text-[10px] font-bold uppercase tracking-wider">High Confidence</span>
-                </div>
-                <span id="shortRangeSubtitle" class="text-xs text-slate-400 font-mono">Rolling now → now + 24h</span>
-            </div>
-            <div class="grid grid-cols-2 lg:grid-cols-4 gap-3">
-                <div class="p-3.5 rounded-lg bg-slate-950/70 border border-slate-800">
-                    <div class="text-[11px] uppercase tracking-wider text-slate-400 font-semibold">24h Snow Total</div>
-                    <div id="srSnowVal" class="text-2xl font-mono font-extrabold text-cyan-300 mt-1">--</div>
-                    <div class="text-[10px] text-slate-500 mt-0.5">RRFS + NBM mean (SLR applied)</div>
-                </div>
-                <div class="p-3.5 rounded-lg bg-slate-950/70 border border-slate-800">
-                    <div class="text-[11px] uppercase tracking-wider text-slate-400 font-semibold">Peak Wind Gust</div>
-                    <div id="srGustVal" class="text-2xl font-mono font-extrabold text-white mt-1">--</div>
-                    <div class="text-[10px] text-slate-500 mt-0.5">Max across both models (next 24h)</div>
-                </div>
-                <div class="p-3.5 rounded-lg bg-slate-950/70 border border-slate-800">
-                    <div class="text-[11px] uppercase tracking-wider text-slate-400 font-semibold">Min / Max Freeze Lvl</div>
-                    <div id="srFreezeVal" class="text-lg sm:text-xl font-mono font-extrabold text-white mt-1.5">--</div>
-                    <div class="text-[10px] text-slate-500 mt-0.5">Range in feet (next 24h)</div>
-                </div>
-                <div class="p-3.5 rounded-lg bg-slate-950/70 border border-slate-800">
-                    <div class="text-[11px] uppercase tracking-wider text-slate-400 font-semibold">Peak Cloud Cover</div>
-                    <div id="srCloudVal" class="text-2xl font-mono font-extrabold text-white mt-1">--</div>
-                    <div class="text-[10px] text-slate-500 mt-0.5">Max hourly sky cover (next 24h)</div>
-                </div>
-            </div>
-        </section>
-
-        <!-- Main Grid: Days 1-7 Chart (8 cols) + 4-Tier Storm-Door Panel (4 cols) -->
-        <section class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-
-            <!-- Feature 3: Multi-Model Ensemble Spread Chart (Days 1-7) -->
-            <div class="lg:col-span-8 bg-slate-900 border border-slate-800 rounded-xl p-5 space-y-4">
-                <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
-                    <div>
-                        <h2 class="text-base font-bold text-white">Days 1–7 Multi-Model Ensemble Spread</h2>
-                        <p id="chartSubtitle" class="text-xs text-slate-400 mt-0.5">GFS, ECMWF, GEM, ICON • Selected resort &amp; elevation</p>
-                    </div>
-                    <div class="inline-flex bg-slate-950 border border-slate-800 rounded-lg p-1 self-start sm:self-auto">
-                        <button type="button" data-mode="cumulative" class="mode-btn px-2.5 py-1 rounded text-[11px] font-semibold bg-cyan-500/20 text-cyan-300">Cumulative</button>
-                        <button type="button" data-mode="hourly" class="mode-btn px-2.5 py-1 rounded text-[11px] font-semibold text-slate-400 hover:text-white">Hourly</button>
-                    </div>
-                </div>
-
-                <div class="relative w-full h-[290px] sm:h-[340px]">
-                    <canvas id="ensembleChart"></canvas>
-                </div>
-
-                <!-- Per-Model Summary Pills -->
-                <div id="modelSummaryGrid" class="grid grid-cols-2 sm:grid-cols-4 gap-2.5 pt-2 border-t border-slate-800"></div>
-            </div>
-
-            <!-- Feature 4: 4-Tier Storm-Door Matrix Panel -->
-            <div class="lg:col-span-4 bg-slate-900 border border-slate-800 rounded-xl p-5 space-y-4">
-                <div class="flex items-center justify-between gap-2">
-                    <h2 class="text-base font-bold text-white">Storm-Door Status</h2>
-                    <span id="stormDoorMainBadge" class="px-3 py-1 rounded-full text-[11px] font-extrabold tracking-wider uppercase border bg-slate-800 border-slate-700 text-slate-300">--</span>
-                </div>
-
-                <div id="stormDoorBanner" class="rounded-xl p-4 border text-center transition-colors bg-slate-950 border-slate-800 text-slate-300">
-                    <div id="stormDoorHeadline" class="text-lg font-extrabold tracking-tight">Loading...</div>
-                    <p id="stormDoorSubtext" class="text-xs mt-1 opacity-90">Evaluating 48h snow, peak freezing level &amp; summit gusts.</p>
-                </div>
-
-                <div class="space-y-2.5">
-                    <!-- Criterion 1: 48h Snow -->
-                    <div class="p-3 rounded-lg bg-slate-950/70 border border-slate-800 flex items-start gap-3">
-                        <div id="critSnowIcon" class="mt-0.5 shrink-0 w-5 h-5 rounded-full flex items-center justify-center text-xs font-bold"></div>
-                        <div class="flex-1 min-w-0">
-                            <div class="flex items-center justify-between gap-2">
-                                <span class="text-xs font-semibold text-slate-200">48h Ensemble Snow</span>
-                                <span id="critSnowVal" class="text-xs font-mono font-bold text-white">--</span>
-                            </div>
-                            <p class="text-[11px] text-slate-400 mt-0.5">Target: ≥ 6.0" (Bluebird ≥ 3.0" 24h)</p>
-                        </div>
-                    </div>
-
-                    <!-- Criterion 2: Summit Wind Gusts -->
-                    <div class="p-3 rounded-lg bg-slate-950/70 border border-slate-800 flex items-start gap-3">
-                        <div id="critWindIcon" class="mt-0.5 shrink-0 w-5 h-5 rounded-full flex items-center justify-center text-xs font-bold"></div>
-                        <div class="flex-1 min-w-0">
-                            <div class="flex items-center justify-between gap-2">
-                                <span class="text-xs font-semibold text-slate-200">Peak Summit Wind Gust</span>
-                                <span id="critWindVal" class="text-xs font-mono font-bold text-white">--</span>
-                            </div>
-                            <p class="text-[11px] text-slate-400 mt-0.5">Target: &lt; 40 mph (Bluebird &lt; 35 mph)</p>
-                        </div>
-                    </div>
-
-                    <!-- Criterion 3: Peak (Warmest) 48h Freezing Level -->
-                    <div class="p-3 rounded-lg bg-slate-950/70 border border-slate-800 flex items-start gap-3">
-                        <div id="critFreezeIcon" class="mt-0.5 shrink-0 w-5 h-5 rounded-full flex items-center justify-center text-xs font-bold"></div>
-                        <div class="flex-1 min-w-0">
-                            <div class="flex items-center justify-between gap-2">
-                                <span class="text-xs font-semibold text-slate-200">Peak (Warmest) 48h Freeze</span>
-                                <span id="critFreezeVal" class="text-xs font-mono font-bold text-white">--</span>
-                            </div>
-                            <p id="critFreezeTarget" class="text-[11px] text-slate-400 mt-0.5">Target: Peak &lt; Base Elevation (ft)</p>
-                            <p id="critFreezeAvg" class="text-[10px] text-slate-500 font-mono mt-0.5">48h Avg: --</p>
-                        </div>
-                    </div>
-                </div>
-
-                <div class="text-[11px] text-slate-500 border-t border-slate-800 pt-3 leading-relaxed">
-                    Summit gusts are fetched independently from the active elevation tab using each resort's true summit elevation.
-                </div>
-            </div>
-        </section>
-
-        <!-- Feature 6: Storm-Cycle Breakdown (Days 1-15) -->
-        <section class="bg-slate-900 border border-slate-800 rounded-xl p-5 space-y-4">
-            <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
-                <div>
-                    <h2 class="text-base font-bold text-white">Storm-Cycle Breakdown (Days 1–15)</h2>
-                    <p class="text-xs text-slate-400">Consecutive snow windows (≥ 0.1"/hr, bridging gaps ≤ 6 hrs) with dynamic lead-time &amp; model-spread confidence.</p>
-                </div>
-                <span id="stormCycleResortLabel" class="text-xs font-mono text-cyan-400">Alta</span>
-            </div>
-            <div id="stormCyclesGrid" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
-                <div class="text-xs text-slate-500 col-span-full">Loading extended storm cycles...</div>
-            </div>
-        </section>
-
-        <!-- Feature 5: Days 8-15 Extended Outlook (GFS + ECMWF Only) -->
-        <section class="bg-slate-900/60 border border-slate-800/80 rounded-xl p-5 opacity-90">
-            <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 mb-4">
-                <div>
-                    <div class="flex items-center gap-2 flex-wrap">
-                        <h2 class="text-base font-bold text-slate-300">Days 8–15 Trend Only (Low Confidence)</h2>
-                        <span class="px-2 py-0.5 rounded bg-slate-800 border border-slate-700 text-slate-400 text-[10px] font-semibold uppercase tracking-wider">GFS + ECMWF Only</span>
-                    </div>
-                    <p class="text-xs text-slate-500 mt-0.5">Extended outlook separated from the 4-model Days 1–7 ensemble chart.</p>
-                </div>
-                <div id="extTotalsSummary" class="text-xs font-mono text-slate-400">Days 8–15 Mean: --</div>
-            </div>
-            <div class="relative w-full h-[220px] sm:h-[260px]">
-                <canvas id="extendedChart"></canvas>
-            </div>
-        </section>
-
-        <!-- Footer -->
-        <footer class="text-center text-[11px] text-slate-500 pt-2 pb-6">
-            Live data via Open-Meteo API • 15-minute localStorage cache • Zero backend • Verify official UAC avalanche &amp; resort forecasts before heading out.
-        </footer>
+        <button id="slrToggleBtn" type="button" title="SLR Engine Settings" class="p-1.5 rounded-lg bg-slate-900 border border-slate-700 hover:bg-slate-800 text-slate-300 hover:text-white transition flex items-center gap-1 text-xs font-medium">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M12 6V4m0 2a2 2 0 100 4m0-4a2 2 0 110 4m-6 8a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4m6 6v10m6-2a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4"></path>
+          </svg>
+          <span class="hidden sm:inline" id="slrBadgeMini">Auto SLR</span>
+        </button>
+      </div>
     </div>
 
-    <script>
-        /* ============================================================================
-         * 1. CONFIGURATION & CONSTANTS
-         * ============================================================================ */
-        const RESORTS = [
+    <div class="md:hidden px-3 pb-2 flex items-center justify-between text-xs text-slate-400">
+      <span id="activeResortPillMobile" class="font-semibold text-sky-300 truncate">Loading...</span>
+      <span id="activeElevReadoutMobile" class="font-mono text-slate-400"></span>
+    </div>
+
+    <div id="slrDrawer" class="hidden border-t border-slate-800 bg-slate-900/95 px-3 sm:px-4 py-3">
+      <div class="max-w-7xl mx-auto grid grid-cols-1 md:grid-cols-3 gap-4 items-center">
+        <div class="flex items-center justify-between md:justify-start gap-3">
+          <label class="flex items-center gap-2 cursor-pointer text-xs sm:text-sm font-medium text-slate-200">
+            <input id="autoTempToggle" type="checkbox" checked class="w-4 h-4 accent-sky-500 rounded">
+            <span>Auto-Temp SLR Engine</span>
+          </label>
+          <div class="tooltip-container">
+            <button type="button" class="w-4 h-4 rounded-full bg-slate-800 border border-slate-600 text-[10px] text-slate-300 flex items-center justify-center">?</button>
+            <div class="tooltip-popover bg-slate-900 border border-slate-700 rounded-lg p-2.5 text-[11px] text-slate-300 shadow-xl">
+              Dynamically calculates Snow-to-Liquid Ratio hour-by-hour using elevation-lapsed temperature. Uncheck to lock a fixed ratio.
+            </div>
+          </div>
+        </div>
+
+        <div class="flex items-center gap-3">
+          <span class="text-xs text-slate-400 whitespace-nowrap">Manual SLR:</span>
+          <input id="slrSlider" type="range" min="10" max="20" step="1" value="12" disabled class="w-full accent-sky-500 disabled:opacity-40">
+          <span id="slrValueLabel" class="text-xs font-mono font-bold text-sky-300 w-10 text-right">12:1</span>
+        </div>
+
+        <div class="flex flex-wrap gap-1.5 text-[10px] font-mono">
+          <span class="px-1.5 py-0.5 rounded bg-indigo-950 border border-indigo-700/60 text-indigo-300">&le;14&deg;F: 18:1</span>
+          <span class="px-1.5 py-0.5 rounded bg-sky-950 border border-sky-700/60 text-sky-300">15–21&deg;F: 15:1</span>
+          <span class="px-1.5 py-0.5 rounded bg-cyan-950 border border-cyan-700/60 text-cyan-300">22–28&deg;F: 12:1</span>
+          <span class="px-1.5 py-0.5 rounded bg-teal-950 border border-teal-700/60 text-teal-300">29–32&deg;F: 10:1</span>
+          <span class="px-1.5 py-0.5 rounded bg-amber-950 border border-amber-700/60 text-amber-300">32–34&deg;F: 5:1</span>
+          <span class="px-1.5 py-0.5 rounded bg-rose-950 border border-rose-700/60 text-rose-300">&gt;34&deg;F: Rain</span>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <main class="max-w-7xl mx-auto px-3 sm:px-4 py-4 space-y-4">
+
+    <section class="bg-slate-900/80 border border-slate-800 rounded-xl p-4">
+      <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+        <div class="flex flex-wrap items-center gap-2">
+          <span class="w-2 h-2 rounded-full bg-cyan-400"></span>
+          <h2 class="text-sm font-bold tracking-wide text-slate-100">Next 24h High-Res</h2>
+          <span id="shortRangeBadge" class="px-2 py-0.5 rounded text-[10px] font-mono font-semibold bg-slate-800 border border-slate-700 text-sky-300">Loading...</span>
+          <span class="px-2 py-0.5 rounded-full text-[10px] font-bold tracking-wider uppercase bg-cyan-950/90 border border-cyan-500/50 text-cyan-300">HIGH CONFIDENCE</span>
+        </div>
+        <div class="flex items-center gap-2 text-xs text-slate-400">
+          <span id="activeElevHeader" class="font-mono"></span>
+          <span id="lastUpdatedLabel" class="font-mono text-[11px] text-slate-500"></span>
+        </div>
+      </div>
+
+      <div class="grid grid-cols-2 lg:grid-cols-4 gap-3">
+        <div class="bg-slate-950/70 border border-slate-800/90 rounded-lg p-3">
+          <div class="text-[11px] uppercase tracking-wider text-slate-400">24h Mean Snow</div>
+          <div id="hrSnowVal" class="text-2xl sm:text-3xl font-bold text-cyan-300 font-mono mt-1">--</div>
+          <div id="hrSnowSub" class="text-[11px] text-slate-400 mt-0.5">High-res blended</div>
+        </div>
+
+        <div class="bg-slate-950/70 border border-slate-800/90 rounded-lg p-3">
+          <div class="text-[11px] uppercase tracking-wider text-slate-400">Peak Wind Gust</div>
+          <div id="hrWindVal" class="text-2xl sm:text-3xl font-bold text-slate-100 font-mono mt-1">--</div>
+          <div id="hrWindSub" class="text-[11px] text-slate-400 mt-0.5">Bearing: --</div>
+        </div>
+
+        <div class="bg-slate-950/70 border border-slate-800/90 rounded-lg p-3">
+          <div class="text-[11px] uppercase tracking-wider text-slate-400">Min / Max Freeze Lvl</div>
+          <div id="hrFrzVal" class="text-xl sm:text-2xl font-bold text-slate-100 font-mono mt-1">--</div>
+          <div id="hrFrzSub" class="text-[11px] text-slate-400 mt-0.5">Range in feet (next 24h)</div>
+        </div>
+
+        <div class="bg-slate-950/70 border border-slate-800/90 rounded-lg p-3">
+          <div class="flex items-center gap-1 text-[11px] uppercase tracking-wider text-slate-400">
+            <span>Ski-Hours Cloud</span>
+            <div class="tooltip-container">
+              <button type="button" class="w-3.5 h-3.5 rounded-full bg-slate-800 text-[9px] text-slate-300 flex items-center justify-center">?</button>
+              <div class="tooltip-popover bg-slate-900 border border-slate-700 rounded-lg p-2 text-[11px] text-slate-300 shadow-xl normal-case tracking-normal">
+                Mean cloud cover strictly 09:00–16:00 local time. &lt;35% True Bluebird, 35–65% Partly Cloudy, &gt;65% Overcast.
+              </div>
+            </div>
+          </div>
+          <div id="hrCloudVal" class="text-2xl sm:text-3xl font-bold text-slate-100 font-mono mt-1">--</div>
+          <div id="hrCloudSub" class="text-[11px] text-slate-400 mt-0.5">09:00–16:00 local</div>
+        </div>
+      </div>
+    </section>
+
+    <section class="bg-slate-900/80 border border-slate-800 rounded-xl p-4">
+      <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+        <div class="flex items-center gap-2">
+          <h2 class="text-sm font-bold uppercase tracking-wider text-slate-300">Storm-Door Decision Matrix</h2>
+          <div class="tooltip-container">
+            <button type="button" class="w-4 h-4 rounded-full bg-slate-800 border border-slate-600 text-[10px] text-slate-300 flex items-center justify-center">?</button>
+            <div class="tooltip-popover bg-slate-900 border border-slate-700 rounded-lg p-2.5 text-[11px] text-slate-300 shadow-xl">
+              Synthesizes 24h/72h snowfall, upper-mountain gust thresholds, ski-hours sky cover, and 48h peak freezing level.
+            </div>
+          </div>
+        </div>
+        <div class="flex flex-wrap items-center gap-2">
+          <span id="decisionStatusPill" class="px-3 py-1 rounded-full text-xs font-extrabold tracking-wide bg-slate-800 text-slate-300 border border-slate-700">EVALUATING...</span>
+          <span id="avyBadgeTop" class="px-2.5 py-1 rounded-full text-xs font-bold bg-slate-800 text-slate-300 border border-slate-700">Avy: Loading...</span>
+        </div>
+      </div>
+
+      <div class="grid grid-cols-1 md:grid-cols-3 gap-3">
+        <div class="bg-slate-950/70 border border-slate-800 rounded-lg p-3">
+          <div class="text-[11px] uppercase tracking-wider text-slate-400">72h Forecast &amp; Trend</div>
+          <div class="flex items-baseline gap-2 mt-1">
+            <span id="matrix72hSnow" class="text-2xl font-bold font-mono text-sky-300">--</span>
+            <span id="trendDiffPill" class="hidden px-2 py-0.5 rounded text-xs font-mono font-bold"></span>
+          </div>
+          <div id="matrix72hSub" class="text-xs text-slate-400 mt-1">4-Model Ensemble Mean</div>
+        </div>
+
+        <div class="bg-slate-950/70 border border-slate-800 rounded-lg p-3">
+          <div class="text-[11px] uppercase tracking-wider text-slate-400">Upper Lift / Tram Risk</div>
+          <div id="liftRiskTitle" class="text-base font-bold text-slate-100 mt-1">--</div>
+          <div id="liftRiskDetail" class="text-xs text-slate-300 mt-1">--</div>
+          <div id="liftRiskSurface" class="text-[11px] text-slate-400 mt-1 border-t border-slate-800 pt-1">--</div>
+        </div>
+
+        <div class="bg-slate-950/70 border border-slate-800 rounded-lg p-3">
+          <div class="text-[11px] uppercase tracking-wider text-slate-400">Peak (Warmest) 48h Freeze</div>
+          <div id="peak48hFreeze" class="text-2xl font-bold font-mono text-cyan-300 mt-1">--</div>
+          <div id="peak48hFreezeSub" class="text-xs text-slate-400 mt-1">vs Base Elevation</div>
+        </div>
+      </div>
+    </section>
+
+    <section class="bg-slate-900/80 border border-slate-800 rounded-xl p-4">
+      <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+        <div class="flex items-center gap-2">
+          <h2 class="text-sm font-bold uppercase tracking-wider text-slate-300">Regional Storm Leaderboard</h2>
+          <span id="leaderboardRegionLabel" class="text-xs text-slate-400"></span>
+        </div>
+        <div class="md:hidden inline-flex rounded-lg bg-slate-950 border border-slate-800 p-0.5 text-xs font-medium">
+          <button id="mobileTabPast" type="button" class="px-2.5 py-1 rounded-md text-slate-400 transition">Past</button>
+          <button id="mobileTabForecast" type="button" class="px-2.5 py-1 rounded-md bg-sky-600 text-white transition">Forecast</button>
+        </div>
+      </div>
+
+      <div class="overflow-x-auto">
+        <table class="w-full text-left border-collapse text-xs sm:text-sm">
+          <thead>
+            <tr class="border-b border-slate-800 text-[11px] uppercase tracking-wider text-slate-400">
+              <th class="py-2 pr-2 font-semibold">Resort</th>
+              <th class="py-2 px-2 text-right font-semibold lb-col-past">-72h</th>
+              <th class="py-2 px-2 text-right font-semibold lb-col-past">-24h</th>
+              <th class="py-2 px-2 text-right font-semibold lb-col-forecast">+24h</th>
+              <th class="py-2 px-2 text-right font-semibold lb-col-forecast">+72h</th>
+              <th class="py-2 px-2 text-right font-semibold lb-col-forecast">7-Day</th>
+              <th class="py-2 px-2 text-right font-semibold lb-col-forecast">Peak Gust</th>
+              <th class="py-2 pl-2 text-right font-semibold">Status</th>
+            </tr>
+          </thead>
+          <tbody id="leaderboardBody" class="divide-y divide-slate-800/70">
+            <tr><td colspan="8" class="py-6 text-center text-slate-500">Fetching regional models...</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section class="bg-slate-900/80 border border-slate-800 rounded-xl p-4 space-y-3">
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <div class="flex items-center gap-2">
+            <h2 class="text-sm font-bold tracking-wide text-slate-100">Days 1–7 Multi-Model Ensemble Spread</h2>
+            <div class="tooltip-container">
+              <button type="button" class="w-4 h-4 rounded-full bg-slate-800 border border-slate-600 text-[10px] text-slate-300 flex items-center justify-center">?</button>
+              <div class="tooltip-popover bg-slate-900 border border-slate-700 rounded-lg p-2.5 text-[11px] text-slate-300 shadow-xl">
+                Hourly GFS, ECMWF, GEM, ICON, and white dashed Ensemble Mean. Hover any point for Freezing Level vs Base Elevation, or toggle Freeze Lvl overlay.
+              </div>
+            </div>
+          </div>
+          <div id="chart1to7Subtitle" class="text-xs text-slate-400 mt-0.5">--</div>
+        </div>
+
+        <div class="flex flex-wrap items-center gap-1.5">
+          <div class="inline-flex rounded-lg bg-slate-950 border border-slate-800 p-0.5 text-xs font-medium">
+            <button id="modeCumulativeBtn" type="button" class="px-2.5 py-1 rounded-md bg-cyan-900/70 text-cyan-200 border border-cyan-700/60 transition">Cumulative</button>
+            <button id="modeHourlyBtn" type="button" class="px-2.5 py-1 rounded-md text-slate-400 hover:text-slate-200 transition">Hourly</button>
+          </div>
+          <button id="toggleFreezeOverlayBtn" type="button" class="px-2.5 py-1 rounded-lg bg-slate-950 border border-slate-800 text-xs font-medium text-slate-400 hover:text-slate-200 transition">Freeze Lvl</button>
+          <button id="expandChartBtn" type="button" title="Full-Screen Landscape View" class="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-semibold text-slate-200 flex items-center gap-1 transition">
+            <span>&#10530;</span>
+            <span class="hidden sm:inline">Expand</span>
+          </button>
+        </div>
+      </div>
+
+      <div class="relative h-72 sm:h-80 w-full">
+        <canvas id="days1to7Chart"></canvas>
+      </div>
+
+      <div id="modelSummaryCards" class="grid grid-cols-2 lg:grid-cols-4 gap-2.5 pt-1"></div>
+    </section>
+
+    <section class="bg-slate-900/80 border border-slate-800 rounded-xl p-4 space-y-4">
+      <div class="flex items-center justify-between">
+        <h2 class="text-sm font-bold uppercase tracking-wider text-slate-300">Phase 2: Ground Truth &amp; Access</h2>
+      </div>
+
+      <div class="grid grid-cols-1 lg:grid-cols-3 gap-4">
+        <div class="bg-slate-950/70 border border-slate-800 rounded-lg p-3.5 space-y-3">
+          <div class="text-xs font-bold uppercase tracking-wider text-slate-400">Avalanche &amp; Official Intel</div>
+          <div id="avyDetailCard" class="p-2.5 rounded-lg bg-slate-900 border border-slate-800 space-y-1.5">
+            <div id="avyBadgePhase2" class="inline-block px-2 py-0.5 rounded text-xs font-bold bg-slate-800 text-slate-300">Loading...</div>
+            <div id="avySummaryText" class="text-xs text-slate-400">Checking regional avalanche bulletin...</div>
+            <a id="avyCenterLink" href="#" target="_blank" rel="noopener noreferrer" class="inline-flex items-center gap-1 text-xs font-semibold text-sky-400 hover:text-sky-300">Open Forecast Center &rarr;</a>
+          </div>
+
+          <div class="flex flex-col gap-2">
+            <a id="resortReportBtn" href="#" target="_blank" rel="noopener noreferrer" class="w-full text-center px-3 py-2 rounded-lg bg-sky-600 hover:bg-sky-500 text-white text-xs font-bold transition">Direct Resort Snow Report &rarr;</a>
+            <a id="redditPulseBtn" href="#" target="_blank" rel="noopener noreferrer" class="w-full text-center px-3 py-2 rounded-lg bg-orange-600/20 hover:bg-orange-600/30 border border-orange-500/40 text-orange-300 text-xs font-bold transition">Community Pulse (Last 24h) &rarr;</a>
+          </div>
+        </div>
+
+        <div class="bg-slate-950/70 border border-slate-800 rounded-lg p-3.5 space-y-3">
+          <div class="text-xs font-bold uppercase tracking-wider text-slate-400">Road Access &amp; Cams</div>
+          <div id="accessTitle" class="text-sm font-bold text-slate-100">--</div>
+          <ul id="accessCheckpoints" class="text-xs text-slate-300 space-y-1 list-disc list-inside"></ul>
+          <div class="flex flex-wrap gap-2 pt-1">
+            <a id="accessMainLink" href="#" target="_blank" rel="noopener noreferrer" class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-semibold text-sky-300 transition">Road Conditions &rarr;</a>
+            <a id="accessExtraLink" href="#" target="_blank" rel="noopener noreferrer" class="hidden px-3 py-1.5 rounded-lg bg-indigo-950 hover:bg-indigo-900 border border-indigo-700/60 text-xs font-semibold text-indigo-300 transition">Extra Cams &rarr;</a>
+          </div>
+
+          <div class="pt-2 border-t border-slate-800">
+            <div class="text-xs font-bold uppercase tracking-wider text-slate-400 mb-1.5">Model Consensus Summary</div>
+            <p id="consensusSummary" class="text-xs text-slate-300 leading-relaxed">Analyzing model spread...</p>
+          </div>
+        </div>
+
+        <div class="bg-slate-950/70 border border-slate-800 rounded-lg p-3.5 flex flex-col justify-between space-y-2">
+          <div>
+            <div class="flex items-center justify-between mb-1.5">
+              <span class="text-xs font-bold uppercase tracking-wider text-slate-400">Personal Field Notes</span>
+              <span id="notesSavedStatus" class="text-[10px] font-mono text-emerald-400 opacity-0 transition-opacity">Saved</span>
+            </div>
+            <textarea id="fieldNotesInput" rows="7" placeholder="Log parking arrival times, snowpack observations, wind-scoured aspects..." class="w-full bg-slate-900 border border-slate-700 rounded-lg p-2.5 text-xs text-slate-200 placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-sky-500 resize-none"></textarea>
+          </div>
+          <div class="text-[10px] text-slate-500 font-mono">Stored locally per region</div>
+        </div>
+      </div>
+
+      <div class="bg-slate-950/70 border border-slate-800 rounded-lg overflow-hidden">
+        <div class="px-3 py-2 border-b border-slate-800 flex items-center justify-between">
+          <div class="flex items-center gap-2">
+            <span class="text-xs font-bold uppercase tracking-wider text-slate-400">Live Windy Radar</span>
+            <span id="radarCoordsLabel" class="text-[11px] font-mono text-slate-500"></span>
+          </div>
+          <button id="unloadRadarBtn" type="button" class="hidden px-2 py-0.5 rounded bg-slate-800 hover:bg-slate-700 border border-slate-700 text-[11px] font-semibold text-slate-300 transition">Unload Radar</button>
+        </div>
+
+        <div id="radarPlaceholder" class="w-full h-44 sm:h-52 bg-slate-950 flex flex-col items-center justify-center gap-3 p-4 text-center">
+          <div class="text-xs text-slate-400">Radar defaults to unloaded for fast page startup.</div>
+          <button id="loadRadarBtn" type="button" class="px-4 py-2 rounded-lg bg-sky-600 hover:bg-sky-500 text-white text-xs font-bold tracking-wide transition shadow-lg shadow-sky-950/50">Load Live Windy Radar</button>
+        </div>
+
+        <div id="radarFrameWrap" class="hidden w-full h-72 sm:h-96 bg-slate-950">
+          <iframe id="windyIframe" title="Windy Weather Radar" class="w-full h-full border-0"></iframe>
+        </div>
+      </div>
+    </section>
+
+    <section class="bg-slate-900/80 border border-slate-800 rounded-xl p-4 space-y-3">
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <h2 class="text-sm font-bold tracking-wide text-slate-100">Storm-Cycle Breakdown (Days 1–15)</h2>
+          <div class="text-xs text-slate-400 mt-0.5">Consecutive snow windows (&ge; 0.1"/hr, bridging gaps &le; 6 hrs) with dynamic lead-time &amp; model-spread confidence.</div>
+        </div>
+        <span id="cyclesResortTag" class="text-xs font-mono font-semibold text-cyan-300"></span>
+      </div>
+      <div id="stormCyclesGrid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+        <div class="bg-slate-950/70 border border-slate-800 rounded-lg p-3 text-xs text-slate-500">Analyzing storm windows...</div>
+      </div>
+    </section>
+
+    <section class="bg-slate-900/80 border border-slate-800 rounded-xl p-4 space-y-3">
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <div class="flex flex-wrap items-center gap-2">
+            <h2 class="text-sm font-bold tracking-wide text-slate-100">Days 8–15 Trend Only</h2>
+            <span class="px-2 py-0.5 rounded-full text-[10px] font-bold tracking-wider uppercase bg-rose-950/90 border border-rose-500/50 text-rose-300">LOW CONFIDENCE</span>
+            <span class="px-2 py-0.5 rounded text-[10px] font-mono font-semibold bg-slate-800 border border-slate-700 text-slate-300">GFS + ECMWF ONLY</span>
+          </div>
+          <div class="text-xs text-slate-400 mt-0.5">Extended cumulative outlook separated from the 4-model Days 1–7 ensemble chart.</div>
+        </div>
+        <div id="days8to15MeanLabel" class="text-xs font-mono font-semibold text-slate-300">Days 8–15 Mean: --</div>
+      </div>
+
+      <div class="relative h-64 sm:h-72 w-full">
+        <canvas id="days8to15Chart"></canvas>
+      </div>
+    </section>
+
+  </main>
+
+  <div id="chartModal" class="hidden fixed inset-0 z-50 bg-slate-950 flex flex-col p-3 sm:p-5">
+    <div class="flex items-center justify-between pb-3 border-b border-slate-800">
+      <div>
+        <div id="modalChartTitle" class="text-sm sm:text-base font-bold text-slate-100">Days 1–7 Multi-Model Ensemble Spread</div>
+        <div id="modalChartSub" class="text-xs text-slate-400 font-mono"></div>
+      </div>
+      <button id="closeModalBtn" type="button" class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-rose-600 text-slate-100 text-sm font-bold transition">&times; Close</button>
+    </div>
+    <div class="flex-1 relative w-full mt-3">
+      <canvas id="modalDays1to7Chart"></canvas>
+    </div>
+  </div>
+
+  <script>
+    const CACHE_TTL_WEATHER = 15 * 60 * 1000;
+    const CACHE_TTL_AVY = 45 * 60 * 1000;
+    const KEY_SR = 'sr_v2';
+    const KEY_ENS = 'ens_v2';
+    const KEY_AVY = 'avy_v1';
+
+    const REGIONS = {
+      lcc: {
+        name: 'Utah — LCC & Snowbasin',
+        radar: { lat: 40.72, lon: -111.72, zoom: 9 },
+        avalanche: {
+          label: 'Utah Avalanche Center (UAC)',
+          url: 'https://utahavalanchecenter.org/forecast/salt-lake',
+          centerId: 'UAC'
+        },
+        access: {
+          title: 'SR-210 (LCC) & I-84 / UT-226',
+          url: 'https://cottonwoodcanyons.udot.utah.gov/',
+          checkpoints: [
+            'SR-210 Little Cottonwood Canyon traction law & interlodge alerts',
+            'UT-226 Snowbasin Rd & Trappers Loop conditions',
+            'UDOT Cottonwood Canyons live status'
+          ],
+          extraAccessLabel: 'Snowbird Traffic Cams',
+          extraAccessUrl: 'https://www.snowbird.com/the-mountain/visitors-guide/getting-here/traffic-cams/'
+        },
+        redditQuery: 'r/UTsnow+skiing',
+        resorts: [
+          {
+            id: 'alta',
+            name: 'Alta',
+            lat: 40.5884,
+            lon: -111.6386,
+            timezone: 'America/Denver',
+            windThreshold: 48,
+            elevations: { base: 8530, mid: 9540, summit: 10550 },
+            reportUrl: 'https://www.alta.com/weather'
+          },
+          {
+            id: 'snowbird',
+            name: 'Snowbird',
+            lat: 40.5830,
+            lon: -111.6508,
+            timezone: 'America/Denver',
+            windThreshold: 40,
+            elevations: { base: 7760, mid: 9380, summit: 11000 },
+            reportUrl: 'https://www.snowbird.com/mountain-report/'
+          },
+          {
+            id: 'snowbasin',
+            name: 'Snowbasin',
+            lat: 41.2160,
+            lon: -111.8569,
+            timezone: 'America/Denver',
+            windThreshold: 45,
+            elevations: { base: 6450, mid: 7900, summit: 9350 },
+            reportUrl: 'https://www.snowbasin.com/the-mountain/mountain-report/'
+          }
+        ]
+      },
+      tetons: {
+        name: 'Tetons (WY / ID)',
+        radar: { lat: 43.68, lon: -110.89, zoom: 9 },
+        avalanche: {
+          label: 'Bridger-Teton Avalanche Center (BTAC)',
+          url: 'https://bridgertetonavalanchecenter.org/forecasts/',
+          centerId: 'BTAC'
+        },
+        access: {
+          title: 'Teton Pass WY-22 / ID-33',
+          url: 'https://www.wyoroad.info/',
+          checkpoints: [
+            'WY-22 Teton Pass avalanche control closures',
+            'ID-33 Victor to Driggs & Ski Hill Rd (Targhee)',
+            'WY-390 Moose-Wilson Rd to Teton Village'
+          ]
+        },
+        redditQuery: 'r/JacksonHole+skiing',
+        resorts: [
+          {
+            id: 'jackson_hole',
+            name: 'Jackson Hole',
+            lat: 43.5875,
+            lon: -110.8279,
+            timezone: 'America/Denver',
+            windThreshold: 38,
+            elevations: { base: 6311, mid: 8380, summit: 10450 },
+            reportUrl: 'https://www.jacksonhole.com/mountain-report'
+          },
+          {
+            id: 'grand_targhee',
+            name: 'Grand Targhee',
+            lat: 43.7886,
+            lon: -110.9583,
+            timezone: 'America/Denver',
+            windThreshold: 45,
+            elevations: { base: 7851, mid: 8900, summit: 9920 },
+            reportUrl: 'https://www.grandtarghee.com/the-mountain/conditions-report'
+          }
+        ]
+      },
+      can_rockies: {
+        name: 'Canadian Rockies & BC',
+        radar: { lat: 51.35, lon: -116.85, zoom: 7 },
+        avalanche: {
+          label: 'Avalanche Canada',
+          url: 'https://avalanche.ca/map',
+          isCanada: true
+        },
+        access: {
+          title: 'Hwy 1 / DriveBC / 511AB',
+          url: 'https://www.drivebc.ca/',
+          checkpoints: [
+            'Trans-Canada Hwy 1 Rogers Pass & Kicking Horse Canyon',
+            'Hwy 93 Icefields Parkway & Banff-Windermere',
+            '511 Alberta mountain corridor reports'
+          ]
+        },
+        redditQuery: 'r/Banff+skiing+Backcountry',
+        resorts: [
+          {
+            id: 'revelstoke',
+            name: 'Revelstoke',
+            lat: 50.9584,
+            lon: -118.1631,
+            timezone: 'America/Vancouver',
+            windThreshold: 42,
+            elevations: { base: 1680, mid: 4490, summit: 7300 },
+            isCanada: true,
+            reportUrl: 'https://www.revelstokemountainresort.com/mountain/conditions/snow-report/'
+          },
+          {
+            id: 'kicking_horse',
+            name: 'Kicking Horse',
+            lat: 51.2975,
+            lon: -117.0483,
+            timezone: 'America/Edmonton',
+            windThreshold: 40,
+            elevations: { base: 3900, mid: 5960, summit: 8033 },
+            isCanada: true,
+            reportUrl: 'https://kickinghorseresort.com/conditions/snow-report/'
+          },
+          {
+            id: 'lake_louise',
+            name: 'Lake Louise',
+            lat: 51.4419,
+            lon: -116.1622,
+            timezone: 'America/Edmonton',
+            windThreshold: 45,
+            elevations: { base: 5400, mid: 7000, summit: 8650 },
+            isCanada: true,
+            reportUrl: 'https://www.skilouise.com/snow-conditions/'
+          },
+          {
+            id: 'banff_sunshine',
+            name: 'Banff Sunshine',
+            lat: 51.1152,
+            lon: -115.7634,
+            timezone: 'America/Edmonton',
+            windThreshold: 45,
+            elevations: { base: 5440, mid: 7200, summit: 8954 },
+            isCanada: true,
+            reportUrl: 'https://www.skibanff.com/conditions'
+          },
+          {
+            id: 'panorama',
+            name: 'Panorama',
+            lat: 50.4601,
+            lon: -116.2372,
+            timezone: 'America/Edmonton',
+            windThreshold: 50,
+            elevations: { base: 3773, mid: 5900, summit: 8038 },
+            isCanada: true,
+            reportUrl: 'https://www.panoramaresort.com/panorama-today/daily-snow-report/'
+          },
+          {
+            id: 'marmot_basin',
+            name: 'Marmot Basin',
+            lat: 52.8011,
+            lon: -118.0835,
+            timezone: 'America/Edmonton',
+            windThreshold: 50,
+            elevations: { base: 5570, mid: 7000, summit: 8570 },
+            isCanada: true,
+            reportUrl: 'https://www.skimarmot.com/mountain/snow-report/'
+          }
+        ]
+      },
+      co_i70: {
+        name: 'Colorado — I-70',
+        radar: { lat: 39.58, lon: -106.15, zoom: 9 },
+        avalanche: {
+          label: 'Colorado Avalanche Info Center (CAIC)',
+          url: 'https://avalanche.state.co.us/',
+          centerId: 'CAIC'
+        },
+        access: {
+          title: 'I-70 CoTrip',
+          url: 'https://www.cotrip.org/',
+          checkpoints: [
+            'I-70 Eisenhower-Johnson Tunnel & Floyd Hill traction law',
+            'US-6 Loveland Pass closure status',
+            'I-70 Vail Pass winter driving conditions'
+          ]
+        },
+        redditQuery: 'r/COsnow+skiing',
+        resorts: [
+          {
+            id: 'a_basin',
+            name: 'Arapahoe Basin',
+            lat: 39.6425,
+            lon: -105.8719,
+            timezone: 'America/Denver',
+            windThreshold: 45,
+            elevations: { base: 10780, mid: 11900, summit: 13050 },
+            reportUrl: 'https://www.arapahoebasin.com/snow-report/'
+          },
+          {
+            id: 'loveland',
+            name: 'Loveland',
+            lat: 39.6800,
+            lon: -105.8979,
+            timezone: 'America/Denver',
+            windThreshold: 45,
+            elevations: { base: 10800, mid: 11750, summit: 12700 },
+            reportUrl: 'https://skiloveland.com/snow-report/'
+          },
+          {
+            id: 'keystone',
+            name: 'Keystone',
+            lat: 39.6042,
+            lon: -105.9542,
+            timezone: 'America/Denver',
+            windThreshold: 50,
+            elevations: { base: 9280, mid: 10840, summit: 12408 },
+            reportUrl: 'https://www.keystoneresort.com/the-mountain/mountain-conditions/snow-and-weather-report.aspx'
+          },
+          {
+            id: 'breckenridge',
+            name: 'Breckenridge',
+            lat: 39.4802,
+            lon: -106.0667,
+            timezone: 'America/Denver',
+            windThreshold: 45,
+            elevations: { base: 9600, mid: 11300, summit: 12998 },
+            reportUrl: 'https://www.breckenridge.com/the-mountain/mountain-conditions/snow-and-weather-report.aspx'
+          },
+          {
+            id: 'copper',
+            name: 'Copper Mountain',
+            lat: 39.5021,
+            lon: -106.1510,
+            timezone: 'America/Denver',
+            windThreshold: 45,
+            elevations: { base: 9712, mid: 11000, summit: 12313 },
+            reportUrl: 'https://www.coppercolorado.com/the-mountain/conditions-weather/snow-report'
+          },
+          {
+            id: 'vail',
+            name: 'Vail',
+            lat: 39.6061,
+            lon: -106.3550,
+            timezone: 'America/Denver',
+            windThreshold: 48,
+            elevations: { base: 8120, mid: 9850, summit: 11570 },
+            reportUrl: 'https://www.vail.com/the-mountain/mountain-conditions/snow-and-weather-report.aspx'
+          },
+          {
+            id: 'beaver_creek',
+            name: 'Beaver Creek',
+            lat: 39.6042,
+            lon: -106.5165,
+            timezone: 'America/Denver',
+            windThreshold: 48,
+            elevations: { base: 8100, mid: 9800, summit: 11440 },
+            reportUrl: 'https://www.beavercreek.com/the-mountain/mountain-conditions/snow-and-weather-report.aspx'
+          }
+        ]
+      },
+      big_sky: {
+        name: 'Big Sky & N. Rockies',
+        radar: { lat: 44.50, lon: -111.80, zoom: 6 },
+        avalanche: {
+          label: 'Gallatin National Forest Avalanche Center (GNFAC)',
+          url: 'https://www.mtavalanche.com/',
+          centerId: 'GNFAC'
+        },
+        access: {
+          title: 'US-191 Gallatin Canyon',
+          url: 'https://www.511mt.net/',
+          checkpoints: [
+            'US-191 Gallatin Canyon (Bozeman to Big Sky)',
+            'ID-75 Wood River Valley (Sun Valley)',
+            'NM-150 Taos Ski Valley canyon road'
+          ]
+        },
+        redditQuery: 'r/skiing+Backcountry',
+        resorts: [
+          {
+            id: 'big_sky',
+            name: 'Big Sky',
+            lat: 45.2846,
+            lon: -111.4012,
+            timezone: 'America/Denver',
+            windThreshold: 40,
+            elevations: { base: 7500, mid: 9330, summit: 11166 },
+            reportUrl: 'https://bigskyresort.com/current-conditions'
+          },
+          {
+            id: 'sun_valley',
+            name: 'Sun Valley',
+            lat: 43.6970,
+            lon: -114.4090,
+            timezone: 'America/Boise',
+            windThreshold: 45,
+            elevations: { base: 5750, mid: 7450, summit: 9150 },
+            reportUrl: 'https://www.sunvalley.com/mountain-info/snow-report/'
+          },
+          {
+            id: 'taos',
+            name: 'Taos Ski Valley',
+            lat: 36.5960,
+            lon: -105.4545,
+            timezone: 'America/Denver',
+            windThreshold: 45,
+            elevations: { base: 9200, mid: 10840, summit: 12481 },
+            reportUrl: 'https://www.skitaos.com/snow-report'
+          }
+        ]
+      },
+      adk: {
+        name: 'Adirondacks (NY)',
+        radar: { lat: 44.02, lon: -73.95, zoom: 8 },
+        avalanche: {
+          label: 'NWS Alerts (Burlington / Albany)',
+          url: 'https://www.weather.gov/btv/'
+        },
+        access: {
+          title: '511NY (I-87 Northway & NY-86 / NY-28)',
+          url: 'https://511ny.org/',
+          checkpoints: [
+            'I-87 Adirondack Northway Exit 23 to 30',
+            'NY-86 Wilmington Notch (Whiteface)',
+            'NY-28 North Creek access (Gore)'
+          ]
+        },
+        redditQuery: 'r/icecoast+skiing',
+        resorts: [
+          {
+            id: 'whiteface',
+            name: 'Whiteface',
+            lat: 44.3659,
+            lon: -73.9026,
+            timezone: 'America/New_York',
+            windThreshold: 40,
+            elevations: { base: 1220, mid: 2800, summit: 4386 },
+            reportUrl: 'https://whiteface.com/mountain/conditions/'
+          },
+          {
+            id: 'gore',
+            name: 'Gore Mountain',
+            lat: 43.6728,
+            lon: -74.0068,
+            timezone: 'America/New_York',
+            windThreshold: 50,
+            elevations: { base: 1500, mid: 2550, summit: 3600 },
+            reportUrl: 'https://goremountain.com/the-mountain/conditions/'
+          }
+        ]
+      },
+      wny: {
+        name: 'Western NY',
+        radar: { lat: 42.45, lon: -78.60, zoom: 8 },
+        avalanche: {
+          label: 'NWS Buffalo',
+          url: 'https://www.weather.gov/buf/'
+        },
+        access: {
+          title: '511NY (US-219 / I-90 / NY-64)',
+          url: 'https://511ny.org/',
+          checkpoints: [
+            'US-219 Southern Tier lake-effect snow bands',
+            'I-90 Thruway commercial/winter advisories',
+            'NY-64 Bristol Hills conditions'
+          ]
+        },
+        redditQuery: 'r/icecoast+skiing',
+        resorts: [
+          {
+            id: 'holiday_valley',
+            name: 'Holiday Valley',
+            lat: 42.2665,
+            lon: -78.6692,
+            timezone: 'America/New_York',
+            windThreshold: 55,
+            elevations: { base: 1500, mid: 1875, summit: 2250 },
+            reportUrl: 'https://www.holidayvalley.com/winter/snow-report/'
+          },
+          {
+            id: 'kissing_bridge',
+            name: 'Kissing Bridge',
+            lat: 42.6114,
+            lon: -78.6542,
+            timezone: 'America/New_York',
+            windThreshold: 55,
+            elevations: { base: 1150, mid: 1425, summit: 1700 },
+            reportUrl: 'https://www.kbski.com/snow-report/'
+          },
+          {
+            id: 'peekn_peak',
+            name: "Peek'n Peak",
+            lat: 42.0628,
+            lon: -79.7351,
+            timezone: 'America/New_York',
+            windThreshold: 55,
+            elevations: { base: 1400, mid: 1600, summit: 1800 },
+            reportUrl: 'https://www.pknpk.com/ski/snow-report/'
+          },
+          {
+            id: 'bristol',
+            name: 'Bristol Mountain',
+            lat: 42.7420,
+            lon: -77.4027,
+            timezone: 'America/New_York',
+            windThreshold: 55,
+            elevations: { base: 1000, mid: 1600, summit: 2200 },
+            reportUrl: 'https://www.bristolmountain.com/conditions/'
+          }
+        ]
+      },
+      vt_north: {
+        name: 'Northern VT',
+        radar: { lat: 44.36, lon: -72.83, zoom: 9 },
+        avalanche: {
+          label: 'NWS Burlington',
+          url: 'https://www.weather.gov/btv/'
+        },
+        access: {
+          title: 'NewEngland511 (I-89 / VT-108 / VT-100)',
+          url: 'https://newengland511.org/',
+          checkpoints: [
+            'VT-108 Mountain Rd (Smugglers Notch closed in winter)',
+            'VT-17 Appalachian Gap (Mad River Glen)',
+            'Bolton Valley Access Rd traction requirements'
+          ]
+        },
+        redditQuery: 'r/icecoast+skiing',
+        resorts: [
+          {
+            id: 'stowe',
+            name: 'Stowe',
+            lat: 44.5303,
+            lon: -72.7814,
+            timezone: 'America/New_York',
+            windThreshold: 45,
+            elevations: { base: 1559, mid: 2600, summit: 3625 },
+            reportUrl: 'https://www.stowe.com/the-mountain/mountain-conditions/snow-and-weather-report.aspx'
+          },
+          {
+            id: 'smuggs',
+            name: "Smugglers' Notch",
+            lat: 44.5887,
+            lon: -72.7900,
+            timezone: 'America/New_York',
+            windThreshold: 50,
+            elevations: { base: 1030, mid: 2335, summit: 3640 },
+            reportUrl: 'https://www.smuggs.com/pages/winter/skiride/snow-report.php'
+          },
+          {
+            id: 'bolton',
+            name: 'Bolton Valley',
+            lat: 44.4214,
+            lon: -72.8501,
+            timezone: 'America/New_York',
+            windThreshold: 50,
+            elevations: { base: 2100, mid: 2625, summit: 3150 },
+            reportUrl: 'https://www.boltonvalley.com/winter/trail-maps-snow-reports/snow-report/'
+          },
+          {
+            id: 'sugarbush',
+            name: 'Sugarbush',
+            lat: 44.1359,
+            lon: -72.8944,
+            timezone: 'America/New_York',
+            windThreshold: 45,
+            elevations: { base: 1483, mid: 2780, summit: 4083 },
+            reportUrl: 'https://www.sugarbush.com/mountain/conditions'
+          },
+          {
+            id: 'mrg',
+            name: 'Mad River Glen',
+            lat: 44.2008,
+            lon: -72.9245,
+            timezone: 'America/New_York',
+            windThreshold: 50,
+            elevations: { base: 1600, mid: 2618, summit: 3637 },
+            reportUrl: 'https://www.madriverglen.com/conditions/'
+          }
+        ]
+      },
+      vt_south: {
+        name: 'Southern VT',
+        radar: { lat: 43.50, lon: -72.77, zoom: 9 },
+        avalanche: {
+          label: 'NWS Burlington / Albany',
+          url: 'https://www.weather.gov/btv/'
+        },
+        access: {
+          title: 'NewEngland511 (US-4 / VT-100 / VT-103)',
+          url: 'https://newengland511.org/',
+          checkpoints: [
+            'US-4 Sherburne Pass (Killington)',
+            'VT-100 & VT-103 Ludlow corridor (Okemo)',
+            'I-91 / I-89 winter travel alerts'
+          ]
+        },
+        redditQuery: 'r/icecoast+skiing',
+        resorts: [
+          {
+            id: 'killington',
+            name: 'Killington',
+            lat: 43.6045,
+            lon: -72.8201,
+            timezone: 'America/New_York',
+            windThreshold: 45,
+            elevations: { base: 1165, mid: 2700, summit: 4241 },
+            reportUrl: 'https://www.killington.com/the-mountain/conditions-weather/current-conditions-weather'
+          },
+          {
+            id: 'okemo',
+            name: 'Okemo',
+            lat: 43.4018,
+            lon: -72.7170,
+            timezone: 'America/New_York',
+            windThreshold: 50,
+            elevations: { base: 1144, mid: 2244, summit: 3344 },
+            reportUrl: 'https://www.okemo.com/the-mountain/mountain-conditions/snow-and-weather-report.aspx'
+          }
+        ]
+      },
+      jay_qc: {
+        name: 'Jay Peak & Quebec',
+        radar: { lat: 45.55, lon: -73.50, zoom: 7 },
+        avalanche: {
+          label: 'Avalanche Quebec / NWS BTV',
+          url: 'https://avalanchequebec.ca/',
+          isCanada: true
+        },
+        access: {
+          title: '511VT / Quebec 511',
+          url: 'https://www.quebec511.info/',
+          checkpoints: [
+            'VT-242 Jay Peak mountain pass',
+            'Autoroute 15 & Route 117 Laurentians (Tremblant)',
+            'US-Canada border crossing wait times'
+          ]
+        },
+        redditQuery: 'r/icecoast+skiing',
+        resorts: [
+          {
+            id: 'jay_peak',
+            name: 'Jay Peak',
+            lat: 44.9379,
+            lon: -72.5045,
+            timezone: 'America/New_York',
+            windThreshold: 38,
+            elevations: { base: 1815, mid: 2890, summit: 3968 },
+            reportUrl: 'https://jaypeakresort.com/skiing-riding/snow-report-maps/snow-report'
+          },
+          {
+            id: 'tremblant',
+            name: 'Mont-Tremblant',
+            lat: 46.2094,
+            lon: -74.5856,
+            timezone: 'America/Toronto',
+            windThreshold: 48,
+            elevations: { base: 755, mid: 1812, summit: 2871 },
+            isCanada: true,
+            reportUrl: 'https://www.tremblant.ca/mountain-village/mountain-report'
+          }
+        ]
+      },
+      maine: {
+        name: 'Maine',
+        radar: { lat: 44.75, lon: -70.58, zoom: 8 },
+        avalanche: {
+          label: 'NWS Gray / Caribou',
+          url: 'https://www.weather.gov/gyx/'
+        },
+        access: {
+          title: 'NewEngland511 (ME-27 / US-2)',
+          url: 'https://newengland511.org/',
+          checkpoints: [
+            'ME-27 Kingfield to Carrabassett Valley (Sugarloaf)',
+            'US-2 Bethel & Sunday River Access Rd',
+            'I-95 Augusta to Farmington corridor'
+          ]
+        },
+        redditQuery: 'r/icecoast+skiing',
+        resorts: [
+          {
+            id: 'sugarloaf',
+            name: 'Sugarloaf',
+            lat: 45.0314,
+            lon: -70.3131,
+            timezone: 'America/New_York',
+            windThreshold: 40,
+            elevations: { base: 1417, mid: 2827, summit: 4237 },
+            reportUrl: 'https://www.sugarloaf.com/mountain-report'
+          },
+          {
+            id: 'sunday_river',
+            name: 'Sunday River',
+            lat: 44.4734,
+            lon: -70.8569,
+            timezone: 'America/New_York',
+            windThreshold: 48,
+            elevations: { base: 800, mid: 1970, summit: 3140 },
+            reportUrl: 'https://www.sundayriver.com/mountain-report'
+          }
+        ]
+      }
+    };
+
+    const state = {
+      activeRegion: 'lcc',
+      activeResortId: 'alta',
+      elevTab: 'mid',
+      autoTemp: true,
+      manualSlr: 12,
+      chart1to7Mode: 'cumulative',
+      showFreezeOverlay: false,
+      radarLoaded: false,
+      mobileLeaderboardMode: 'forecast',
+      ensembleStore: {},
+      shortRangeStore: {},
+      trendStore: {},
+      avyStore: {},
+      charts: {
+        days1to7: null,
+        modal1to7: null,
+        days8to15: null
+      }
+    };
+
+    function getCache(prefix, id, ttlMs) {
+      try {
+        const raw = localStorage.getItem(prefix + '_' + id);
+        if (!raw) return null;
+        const parsed = JSON.parse(raw);
+        if (!parsed || !parsed.ts) return null;
+        if (Date.now() - parsed.ts > ttlMs) {
+          localStorage.removeItem(prefix + '_' + id);
+          return null;
+        }
+        return parsed.data;
+      } catch (e) {
+        return null;
+      }
+    }
+
+    function setCache(prefix, id, data) {
+      try {
+        localStorage.setItem(prefix + '_' + id, JSON.stringify({ ts: Date.now(), data: data }));
+      } catch (e) {
+        /* Storage quota exceeded; proceed in memory */
+      }
+    }
+
+    function clearRegionCache(regionKey) {
+      const region = REGIONS[regionKey];
+      if (!region) return;
+      try {
+        localStorage.removeItem(KEY_AVY + '_' + regionKey);
+        region.resorts.forEach(function(r) {
+          localStorage.removeItem(KEY_SR + '_' + r.id);
+          localStorage.removeItem(KEY_ENS + '_' + r.id);
+          localStorage.removeItem('trend_v2_' + r.id);
+          delete state.ensembleStore[r.id];
+          delete state.shortRangeStore[r.id];
+          delete state.trendStore[r.id];
+        });
+        delete state.avyStore[regionKey];
+      } catch (e) {
+        /* Ignore storage errors */
+      }
+    }
+
+    function degToCompass(deg) {
+      if (deg === null || deg === undefined || isNaN(deg)) return '--';
+      const dirs = ['N', 'NNE', 'NE', 'ENE', 'E', 'ESE', 'SE', 'SSE', 'S', 'SSW', 'SW', 'WSW', 'W', 'WNW', 'NW', 'NNW'];
+      const idx = Math.round(((deg % 360) / 22.5)) % 16;
+      return dirs[idx < 0 ? idx + 16 : idx];
+    }
+
+    function getLocalIsoHour(timezone) {
+      const now = new Date();
+      const parts = new Intl.DateTimeFormat('en-CA', {
+        timeZone: timezone,
+        year: 'numeric',
+        month: '2-digit',
+        day: '2-digit',
+        hour: '2-digit',
+        hour12: false
+      }).formatToParts(now);
+      const map = {};
+      parts.forEach(function(p) { map[p.type] = p.value; });
+      const hr = map.hour === '24' ? '00' : map.hour;
+      return map.year + '-' + map.month + '-' + map.day + 'T' + hr + ':00';
+    }
+
+    function findNowIndex(times, timezone) {
+      if (!Array.isArray(times) || times.length === 0) return 0;
+      const target = getLocalIsoHour(timezone);
+      const exact = times.indexOf(target);
+      if (exact !== -1) return exact;
+      for (let i = 0; i < times.length; i++) {
+        if (times[i] >= target) return i;
+      }
+      return Math.max(0, times.length - 1);
+    }
+
+    function computeLapsedTempF(rawTempF, modelElevFt, targetElevFt) {
+      if (rawTempF === null || rawTempF === undefined || isNaN(rawTempF)) return 25;
+      const deltaFt = targetElevFt - modelElevFt;
+      return rawTempF - (deltaFt / 1000) * 3.5;
+    }
+
+    function resolveFreezeFt(rawVal, unitStr, estFreezeFt) {
+      const safeEst = Math.max(0, Math.round(estFreezeFt));
+      if (rawVal === null || rawVal === undefined || isNaN(rawVal)) {
+        return safeEst;
+      }
+      const u = unitStr ? String(unitStr).toLowerCase() : 'm';
+      let ftVal = u.includes('ft') ? rawVal : (rawVal * 3.28084);
+      if (ftVal > 16500 || Math.abs(ftVal - safeEst) > 4500) {
+        if (rawVal >= 0 && rawVal <= 16500 && Math.abs(rawVal - safeEst) <= 3500) {
+          ftVal = rawVal;
+        } else {
+          ftVal = safeEst;
+        }
+      }
+      return Math.max(0, Math.round(ftVal));
+    }
+
+    function getSlrForTemp(tempF) {
+      if (!state.autoTemp) {
+        return tempF <= 33.5 ? state.manualSlr : 0;
+      }
+      if (tempF > 34) return 0;
+      if (tempF > 32) return 5;
+      if (tempF > 28) return 10;
+      if (tempF > 21) return 12;
+      if (tempF > 14) return 15;
+      return 18;
+    }
+
+    function calcSnowInches(precipIn, tempF) {
+      if (precipIn === null || precipIn === undefined || isNaN(precipIn) || precipIn <= 0) return 0;
+      return precipIn * getSlrForTemp(tempF);
+    }
+
+    function formatHourlyLabel(isoStr) {
+      if (!isoStr || isoStr.length < 13) return isoStr || '';
+      const y = parseInt(isoStr.slice(0, 4), 10);
+      const m = parseInt(isoStr.slice(5, 7), 10);
+      const d = parseInt(isoStr.slice(8, 10), 10);
+      const hr = parseInt(isoStr.slice(11, 13), 10);
+      const days = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+      const dt = new Date(Date.UTC(y, m - 1, d));
+      const dow = days[dt.getUTCDay()];
+      const ampm = hr >= 12 ? 'p' : 'a';
+      const hr12 = hr % 12 === 0 ? 12 : hr % 12;
+      return dow + ' ' + m + '/' + d + ' ' + hr12 + ampm;
+    }
+
+    function formatShortMonthDay(isoStr) {
+      if (!isoStr || isoStr.length < 10) return isoStr || '';
+      const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+      const m = parseInt(isoStr.slice(5, 7), 10);
+      const d = parseInt(isoStr.slice(8, 10), 10);
+      return months[m - 1] + ' ' + d;
+    }
+
+    function getActiveRegion() {
+      return REGIONS[state.activeRegion];
+    }
+
+    function getActiveResort() {
+      const region = getActiveRegion();
+      return region.resorts.find(function(r) { return r.id === state.activeResortId; }) || region.resorts[0];
+    }
+
+    async function fetchRegionEnsembles(resorts, forceRefresh) {
+      const toFetch = [];
+      resorts.forEach(function(resort) {
+        if (!forceRefresh) {
+          if (state.ensembleStore[resort.id]) return;
+          const cached = getCache(KEY_ENS, resort.id, CACHE_TTL_WEATHER);
+          if (cached) {
+            state.ensembleStore[resort.id] = cached;
+            return;
+          }
+        }
+        toFetch.push(resort);
+      });
+
+      if (toFetch.length === 0) return;
+
+      const lats = toFetch.map(function(r) { return r.lat; }).join(',');
+      const lons = toFetch.map(function(r) { return r.lon; }).join(',');
+      const tzs = toFetch.map(function(r) { return encodeURIComponent(r.timezone); }).join(',');
+
+      const url = 'https://api.open-meteo.com/v1/forecast' +
+        '?latitude=' + lats +
+        '&longitude=' + lons +
+        '&hourly=temperature_2m,precipitation,wind_gusts_10m,wind_direction_10m,cloud_cover,freezing_level_height' +
+        '&models=gfs_seamless,ecmwf_ifs025,gem_seamless,icon_seamless' +
+        '&temperature_unit=fahrenheit' +
+        '&wind_speed_unit=mph' +
+        '&precipitation_unit=inch' +
+        '&past_days=3' +
+        '&forecast_days=16' +
+        '&timezone=' + tzs;
+
+      const resp = await fetch(url);
+      if (!resp.ok) throw new Error('Batched Ensemble HTTP ' + resp.status);
+      const json = await resp.json();
+      const results = Array.isArray(json) ? json : [json];
+
+      toFetch.forEach(function(resort, idx) {
+        if (results[idx]) {
+          state.ensembleStore[resort.id] = results[idx];
+          setCache(KEY_ENS, resort.id, results[idx]);
+        }
+      });
+    }
+
+    async function fetchEnsembleData(resort, forceRefresh) {
+      await fetchRegionEnsembles([resort], forceRefresh);
+      return state.ensembleStore[resort.id] || null;
+    }
+
+    async function fetchShortRangeData(resort, forceRefresh) {
+      if (!forceRefresh) {
+        if (state.shortRangeStore[resort.id]) return state.shortRangeStore[resort.id];
+        const cached = getCache(KEY_SR, resort.id, CACHE_TTL_WEATHER);
+        if (cached) {
+          state.shortRangeStore[resort.id] = cached;
+          return cached;
+        }
+      }
+
+      async function fetchGemFallback() {
+        const gemUrl = 'https://api.open-meteo.com/v1/forecast' +
+          '?latitude=' + resort.lat +
+          '&longitude=' + resort.lon +
+          '&hourly=temperature_2m,precipitation,wind_gusts_10m,wind_direction_10m,cloud_cover' +
+          '&models=gem_seamless' +
+          '&temperature_unit=fahrenheit' +
+          '&wind_speed_unit=mph' +
+          '&precipitation_unit=inch' +
+          '&forecast_days=3' +
+          '&timezone=' + encodeURIComponent(resort.timezone);
+        const r = await fetch(gemUrl);
+        if (!r.ok) throw new Error('GEM SR HTTP ' + r.status);
+        const j = await r.json();
+        return { source: 'GEM Short-Range', isGem: true, raw: j };
+      }
+
+      let payload = null;
+      if (resort.isCanada === true) {
+        payload = await fetchGemFallback();
+      } else {
+        try {
+          const usUrl = 'https://api.open-meteo.com/v1/forecast' +
+            '?latitude=' + resort.lat +
+            '&longitude=' + resort.lon +
+            '&hourly=temperature_2m,precipitation,wind_gusts_10m,wind_direction_10m,cloud_cover,freezing_level_height' +
+            '&models=ncep_rrfs_conus,ncep_nbm_conus' +
+            '&temperature_unit=fahrenheit' +
+            '&wind_speed_unit=mph' +
+            '&precipitation_unit=inch' +
+            '&forecast_days=3' +
+            '&timezone=' + encodeURIComponent(resort.timezone);
+          const r = await fetch(usUrl);
+          if (!r.ok) throw new Error('US SR HTTP ' + r.status);
+          const j = await r.json();
+          const h = j.hourly || {};
+          const hasData = (Array.isArray(h.temperature_2m_ncep_rrfs_conus) && h.temperature_2m_ncep_rrfs_conus.some(function(v) { return v !== null; })) ||
+                          (Array.isArray(h.temperature_2m_ncep_nbm_conus) && h.temperature_2m_ncep_nbm_conus.some(function(v) { return v !== null; }));
+          if (!hasData) throw new Error('Empty US short-range');
+          payload = { source: 'RRFS + NBM', isGem: false, raw: j };
+        } catch (err) {
+          payload = await fetchGemFallback();
+        }
+      }
+
+      state.shortRangeStore[resort.id] = payload;
+      setCache(KEY_SR, resort.id, payload);
+      return payload;
+    }
+
+    async function fetchTrendDiff(resort, forceRefresh) {
+      if (!forceRefresh) {
+        if (state.trendStore[resort.id] !== undefined) return state.trendStore[resort.id];
+        const cached = getCache('trend_v2', resort.id, CACHE_TTL_WEATHER);
+        if (cached !== null) {
+          state.trendStore[resort.id] = cached;
+          return cached;
+        }
+      }
+      try {
+        const url = 'https://previous-runs-api.open-meteo.com/v1/forecast' +
+          '?latitude=' + resort.lat +
+          '&longitude=' + resort.lon +
+          '&hourly=precipitation,precipitation_previous_day1,temperature_2m' +
+          '&models=gfs_seamless,ecmwf_ifs025' +
+          '&temperature_unit=fahrenheit' +
+          '&precipitation_unit=inch' +
+          '&forecast_days=4' +
+          '&timezone=' + encodeURIComponent(resort.timezone);
+        const resp = await fetch(url);
+        if (!resp.ok) throw new Error('Trend HTTP ' + resp.status);
+        const json = await resp.json();
+        state.trendStore[resort.id] = json;
+        setCache('trend_v2', resort.id, json);
+        return json;
+      } catch (e) {
+        state.trendStore[resort.id] = null;
+        return null;
+      }
+    }
+
+    async function fetchAvalancheDanger(regionKey, forceRefresh) {
+      const region = REGIONS[regionKey];
+      if (!region) return null;
+      if (!forceRefresh) {
+        if (state.avyStore[regionKey]) return state.avyStore[regionKey];
+        const cached = getCache(KEY_AVY, regionKey, CACHE_TTL_AVY);
+        if (cached) {
+          state.avyStore[regionKey] = cached;
+          return cached;
+        }
+      }
+
+      const avyCfg = region.avalanche;
+      if (!avyCfg.centerId && !avyCfg.isCanada) {
+        const noCenter = {
+          level: 0,
+          label: 'No Avy Center — NWS Alerts',
+          summary: 'Monitor National Weather Service winter advisories and resort patrol reports.',
+          url: avyCfg.url
+        };
+        state.avyStore[regionKey] = noCenter;
+        setCache(KEY_AVY, regionKey, noCenter);
+        return noCenter;
+      }
+
+      const levelLabels = {
+        1: '1 - Low',
+        2: '2 - Moderate',
+        3: '3 - Considerable',
+        4: '4 - High',
+        5: '5 - Extreme'
+      };
+
+      try {
+        if (avyCfg.centerId) {
+          const url = 'https://api.avalanche.org/v2/public/products/map-layer/' + encodeURIComponent(avyCfg.centerId);
+          const resp = await fetch(url);
+          if (!resp.ok) throw new Error('Avy US HTTP ' + resp.status);
+          const json = await resp.json();
+          const features = Array.isArray(json.features) ? json.features : [];
+          let maxDanger = 0;
+          let zoneName = avyCfg.label;
+          let travelAdvice = '';
+          let bestFeature = null;
+
+          features.forEach(function(f) {
+            const props = f.properties || {};
+            const lvl = parseInt(props.danger_level, 10);
+            if (!isNaN(lvl) && lvl >= 1 && lvl <= 5) {
+              if (lvl > maxDanger) {
+                maxDanger = lvl;
+                bestFeature = props;
+              }
+            }
+          });
+
+          if (bestFeature) {
+            zoneName = bestFeature.name || avyCfg.label;
+            travelAdvice = bestFeature.travel_advice || 'Check full avalanche forecast before backcountry travel.';
+          }
+
+          const result = maxDanger > 0
+            ? {
+                level: maxDanger,
+                label: levelLabels[maxDanger],
+                summary: zoneName + ': ' + travelAdvice,
+                url: (bestFeature && bestFeature.link) ? bestFeature.link : avyCfg.url
+              }
+            : {
+                level: -1,
+                label: 'Season / Rating Unavailable',
+                summary: 'No active numeric danger rating published by ' + avyCfg.centerId + '.',
+                url: avyCfg.url
+              };
+
+          state.avyStore[regionKey] = result;
+          setCache(KEY_AVY, regionKey, result);
+          return result;
+        }
+
+        if (avyCfg.isCanada) {
+          const targetResort = region.resorts.find(function(r) { return r.isCanada; }) || region.resorts[0];
+          const url = 'https://avcan-services-api.prod.avalanche.ca/forecasts/en/products/point?lat=' +
+            targetResort.lat + '&long=' + targetResort.lon;
+          const resp = await fetch(url);
+          if (!resp.ok) throw new Error('Avy CA HTTP ' + resp.status);
+          const json = await resp.json();
+          const report = json.report || json;
+          const ratings = report.dangerRatings || [];
+          let maxDanger = 0;
+
+          function mapCanRating(val) {
+            if (!val) return 0;
+            const s = String(val).toLowerCase();
+            if (s.includes('extreme') || s === '5') return 5;
+            if (s.includes('high') || s === '4') return 4;
+            if (s.includes('considerable') || s === '3') return 3;
+            if (s.includes('moderate') || s === '2') return 2;
+            if (s.includes('low') || s === '1') return 1;
+            return 0;
+          }
+
+          if (ratings.length > 0 && ratings[0].ratings) {
+            const r0 = ratings[0].ratings;
+            ['alp', 'tln', 'btl'].forEach(function(band) {
+              if (r0[band] && r0[band].rating) {
+                const v = mapCanRating(r0[band].rating.value || r0[band].rating.display);
+                if (v > maxDanger) maxDanger = v;
+              }
+            });
+          }
+
+          const title = (report.title || avyCfg.label);
+          const highlights = report.highlights ? String(report.highlights).replace(/<[^>]*>/g, '').slice(0, 180) : 'Consult Avalanche Canada full bulletin.';
+          const result = maxDanger > 0
+            ? {
+                level: maxDanger,
+                label: levelLabels[maxDanger],
+                summary: title + ': ' + highlights,
+                url: avyCfg.url
+              }
+            : {
+                level: -1,
+                label: 'Avy Bulletin — Check Center',
+                summary: title + ': ' + highlights,
+                url: avyCfg.url
+              };
+
+          state.avyStore[regionKey] = result;
+          setCache(KEY_AVY, regionKey, result);
+          return result;
+        }
+      } catch (e) {
+        const fallback = {
+          level: -1,
+          label: 'Avy Feed Unavailable',
+          summary: 'Direct bulletin fetch blocked or offline. Open official center link.',
+          url: avyCfg.url
+        };
+        state.avyStore[regionKey] = fallback;
+        return fallback;
+      }
+      return null;
+    }
+
+    function getAvyBadgeClasses(level) {
+      if (level === 1) return 'bg-emerald-900/80 text-emerald-200 border-emerald-500/60';
+      if (level === 2) return 'bg-yellow-900/80 text-yellow-200 border-yellow-500/60';
+      if (level === 3) return 'bg-orange-900/80 text-orange-200 border-orange-500/60';
+      if (level === 4) return 'bg-rose-900/80 text-rose-200 border-rose-500/60';
+      if (level === 5) return 'bg-black text-rose-300 border-rose-500';
+      if (level === 0) return 'bg-slate-800 text-sky-300 border-slate-600';
+      return 'bg-slate-800 text-slate-300 border-slate-600';
+    }
+
+    function processShortRange(resort, srPayload) {
+      if (!srPayload || !srPayload.raw || !srPayload.raw.hourly) return null;
+      const raw = srPayload.raw;
+      const h = raw.hourly;
+      const units = raw.hourly_units || {};
+      const times = h.time || [];
+      const nowIdx = findNowIndex(times, resort.timezone);
+      const endIdx = Math.min(times.length, nowIdx + 24);
+      const targetElevFt = resort.elevations[state.elevTab];
+      const modelElevFt = (raw.elevation !== undefined && raw.elevation !== null) ? raw.elevation * 3.28084 : targetElevFt;
+
+      let totalSnow = 0;
+      let peakGust = 0;
+      let peakGustDir = null;
+      let minFreeze = Infinity;
+      let maxFreeze = -Infinity;
+      let skiCloudSum = 0;
+      let skiCloudCount = 0;
+
+      for (let i = nowIdx; i < endIdx; i++) {
+        let tempF = null;
+        let precip = null;
+        let gust = null;
+        let dir = null;
+        let cloud = null;
+        let freezeFt = null;
+
+        if (srPayload.isGem) {
+          const tRaw = (h.temperature_2m && h.temperature_2m[i] !== undefined)
+            ? h.temperature_2m[i]
+            : (h.temperature_2m_gem_seamless ? h.temperature_2m_gem_seamless[i] : null);
+          const pRaw = (h.precipitation && h.precipitation[i] !== undefined)
+            ? h.precipitation[i]
+            : (h.precipitation_gem_seamless ? h.precipitation_gem_seamless[i] : null);
+          const gRaw = (h.wind_gusts_10m && h.wind_gusts_10m[i] !== undefined)
+            ? h.wind_gusts_10m[i]
+            : (h.wind_gusts_10m_gem_seamless ? h.wind_gusts_10m_gem_seamless[i] : null);
+          const dRaw = (h.wind_direction_10m && h.wind_direction_10m[i] !== undefined)
+            ? h.wind_direction_10m[i]
+            : (h.wind_direction_10m_gem_seamless ? h.wind_direction_10m_gem_seamless[i] : null);
+          const cRaw = (h.cloud_cover && h.cloud_cover[i] !== undefined)
+            ? h.cloud_cover[i]
+            : (h.cloud_cover_gem_seamless ? h.cloud_cover_gem_seamless[i] : null);
+
+          tempF = computeLapsedTempF(tRaw, modelElevFt, targetElevFt);
+          precip = pRaw || 0;
+          gust = gRaw || 0;
+          dir = dRaw;
+          cloud = cRaw;
+          freezeFt = Math.max(0, Math.round(targetElevFt + ((tempF - 32) / 3.5) * 1000));
+        } else {
+          const models = ['ncep_rrfs_conus', 'ncep_nbm_conus'];
+          const vals = { t: [], p: [], g: [], d: [], c: [], f: [] };
+          models.forEach(function(m) {
+            const tv = h['temperature_2m_' + m] ? h['temperature_2m_' + m][i] : null;
+            const pv = h['precipitation_' + m] ? h['precipitation_' + m][i] : null;
+            const gv = h['wind_gusts_10m_' + m] ? h['wind_gusts_10m_' + m][i] : null;
+            const dv = h['wind_direction_10m_' + m] ? h['wind_direction_10m_' + m][i] : null;
+            const cv = h['cloud_cover_' + m] ? h['cloud_cover_' + m][i] : null;
+            const fv = h['freezing_level_height_' + m] ? h['freezing_level_height_' + m][i] : null;
+            if (tv !== null && tv !== undefined) vals.t.push(tv);
+            if (pv !== null && pv !== undefined) vals.p.push(pv);
+            if (gv !== null && gv !== undefined) vals.g.push(gv);
+            if (dv !== null && dv !== undefined) vals.d.push(dv);
+            if (cv !== null && cv !== undefined) vals.c.push(cv);
+            if (fv !== null && fv !== undefined) {
+              const localT = tv !== null && tv !== undefined ? computeLapsedTempF(tv, modelElevFt, targetElevFt) : 25;
+              const estF = targetElevFt + ((localT - 32) / 3.5) * 1000;
+              const fUnit = units['freezing_level_height_' + m] || units.freezing_level_height || 'm';
+              vals.f.push(resolveFreezeFt(fv, fUnit, estF));
+            }
+          });
+
+          const rawT = vals.t.length ? (vals.t.reduce(function(a, b) { return a + b; }, 0) / vals.t.length) : 25;
+          tempF = computeLapsedTempF(rawT, modelElevFt, targetElevFt);
+          precip = vals.p.length ? (vals.p.reduce(function(a, b) { return a + b; }, 0) / vals.p.length) : 0;
+          gust = vals.g.length ? Math.max.apply(null, vals.g) : 0;
+          dir = vals.d.length ? vals.d[0] : null;
+          cloud = vals.c.length ? (vals.c.reduce(function(a, b) { return a + b; }, 0) / vals.c.length) : null;
+          const estFreeze = Math.max(0, Math.round(targetElevFt + ((tempF - 32) / 3.5) * 1000));
+          freezeFt = vals.f.length
+            ? Math.round(vals.f.reduce(function(a, b) { return a + b; }, 0) / vals.f.length)
+            : estFreeze;
+        }
+
+        totalSnow += calcSnowInches(precip, tempF);
+        if (gust > peakGust) {
+          peakGust = gust;
+          peakGustDir = dir;
+        }
+        if (freezeFt !== null && !isNaN(freezeFt)) {
+          if (freezeFt < minFreeze) minFreeze = freezeFt;
+          if (freezeFt > maxFreeze) maxFreeze = freezeFt;
+        }
+
+        const isoTime = times[i];
+        if (isoTime && isoTime.length >= 13 && cloud !== null && !isNaN(cloud)) {
+          const hrNum = parseInt(isoTime.slice(11, 13), 10);
+          if (hrNum >= 9 && hrNum <= 16) {
+            skiCloudSum += cloud;
+            skiCloudCount += 1;
+          }
+        }
+      }
+
+      const avgSkiCloud = skiCloudCount > 0 ? (skiCloudSum / skiCloudCount) : null;
+      let skyLabel = 'No Data';
+      if (avgSkiCloud !== null) {
+        if (avgSkiCloud < 35) skyLabel = 'True Bluebird';
+        else if (avgSkiCloud <= 65) skyLabel = 'Partly Cloudy';
+        else skyLabel = 'Overcast / Flat Light';
+      }
+
+      return {
+        source: srPayload.source,
+        snow24h: totalSnow,
+        peakGust: peakGust,
+        peakGustDir: peakGustDir,
+        minFreeze: isFinite(minFreeze) ? Math.max(0, Math.round(minFreeze)) : null,
+        maxFreeze: isFinite(maxFreeze) ? Math.max(0, Math.round(maxFreeze)) : null,
+        avgSkiCloud: avgSkiCloud !== null ? Math.round(avgSkiCloud) : null,
+        skyLabel: skyLabel
+      };
+    }
+
+    function processEnsemble(resort, ensRaw) {
+      if (!ensRaw || !ensRaw.hourly) return null;
+      const h = ensRaw.hourly;
+      const units = ensRaw.hourly_units || {};
+      const times = h.time || [];
+      const nowIdx = findNowIndex(times, resort.timezone);
+      const targetElevFt = resort.elevations[state.elevTab];
+      const modelElevFt = (ensRaw.elevation !== undefined && ensRaw.elevation !== null) ? ensRaw.elevation * 3.28084 : targetElevFt;
+      const models = ['gfs_seamless', 'ecmwf_ifs025', 'gem_seamless', 'icon_seamless'];
+
+      function getModelSnowAt(m, idx) {
+        const tArr = h['temperature_2m_' + m];
+        const pArr = h['precipitation_' + m];
+        const tv = tArr ? tArr[idx] : null;
+        const pv = pArr ? pArr[idx] : null;
+        if (tv === null || tv === undefined || pv === null || pv === undefined) return null;
+        const lapsedT = computeLapsedTempF(tv, modelElevFt, targetElevFt);
+        return calcSnowInches(pv, lapsedT);
+      }
+
+      function meanHourMetrics(idx, activeModels) {
+        let snowSum = 0;
+        let snowCount = 0;
+        let maxG = 0;
+        let gustDir = null;
+        let frzSum = 0;
+        let frzCount = 0;
+        let cloudSum = 0;
+        let cloudCount = 0;
+
+        activeModels.forEach(function(m) {
+          const s = getModelSnowAt(m, idx);
+          if (s !== null) {
+            snowSum += s;
+            snowCount += 1;
+          }
+          const gArr = h['wind_gusts_10m_' + m];
+          const dArr = h['wind_direction_10m_' + m];
+          const fArr = h['freezing_level_height_' + m];
+          const cArr = h['cloud_cover_' + m];
+          const tArr = h['temperature_2m_' + m];
+
+          const gv = gArr ? gArr[idx] : null;
+          if (gv !== null && gv !== undefined && gv > maxG) {
+            maxG = gv;
+            gustDir = dArr ? dArr[idx] : null;
+          }
+          const tv = tArr ? tArr[idx] : null;
+          const lapsedT = tv !== null && tv !== undefined ? computeLapsedTempF(tv, modelElevFt, targetElevFt) : null;
+          const estF = lapsedT !== null ? (targetElevFt + ((lapsedT - 32) / 3.5) * 1000) : targetElevFt;
+          const fv = fArr ? fArr[idx] : null;
+
+          if (fv !== null && fv !== undefined) {
+            const fUnit = units['freezing_level_height_' + m] || units.freezing_level_height || 'm';
+            frzSum += resolveFreezeFt(fv, fUnit, estF);
+            frzCount += 1;
+          } else if (lapsedT !== null) {
+            frzSum += Math.max(0, Math.round(estF));
+            frzCount += 1;
+          }
+          const cv = cArr ? cArr[idx] : null;
+          if (cv !== null && cv !== undefined) {
+            cloudSum += cv;
+            cloudCount += 1;
+          }
+        });
+
+        return {
+          snow: snowCount > 0 ? snowSum / snowCount : 0,
+          gust: maxG,
+          gustDir: gustDir,
+          freezeFt: frzCount > 0 ? Math.max(0, Math.round(frzSum / frzCount)) : null,
+          cloud: cloudCount > 0 ? cloudSum / cloudCount : null
+        };
+      }
+
+      let past72h = 0;
+      let past24h = 0;
+      let next24h = 0;
+      let next72h = 0;
+      let next7d = 0;
+      let peakGust24h = 0;
+      let peakGust24hDir = null;
+      let peak48hFreeze = 0;
+      let skiCloud24Sum = 0;
+      let skiCloud24Count = 0;
+
+      const startPast72 = Math.max(0, nowIdx - 72);
+      const startPast24 = Math.max(0, nowIdx - 24);
+      const end24 = Math.min(times.length, nowIdx + 24);
+      const end48 = Math.min(times.length, nowIdx + 48);
+      const end72 = Math.min(times.length, nowIdx + 72);
+      const end7d = Math.min(times.length, nowIdx + 168);
+      const end15d = Math.min(times.length, nowIdx + 360);
+
+      for (let i = startPast72; i < nowIdx; i++) {
+        const m = meanHourMetrics(i, models);
+        past72h += m.snow;
+        if (i >= startPast24) past24h += m.snow;
+      }
+
+      const hourly7d = {
+        labels: [],
+        freezeFt: [],
+        hourly: { gfs_seamless: [], ecmwf_ifs025: [], gem_seamless: [], icon_seamless: [], mean: [] },
+        cumulative: { gfs_seamless: [], ecmwf_ifs025: [], gem_seamless: [], icon_seamless: [], mean: [] }
+      };
+      const cumRun = { gfs_seamless: 0, ecmwf_ifs025: 0, gem_seamless: 0, icon_seamless: 0, mean: 0 };
+      const modelStats = {
+        gfs_seamless: { h24: 0, h72: 0, d7: 0, present: false },
+        ecmwf_ifs025: { h24: 0, h72: 0, d7: 0, present: false },
+        gem_seamless: { h24: 0, h72: 0, d7: 0, present: false },
+        icon_seamless: { h24: 0, h72: 0, d7: 0, present: false }
+      };
+
+      for (let i = nowIdx; i < end7d; i++) {
+        const m = meanHourMetrics(i, models);
+        next7d += m.snow;
+        if (i < end72) next72h += m.snow;
+        if (i < end48 && m.freezeFt !== null && m.freezeFt > peak48hFreeze) {
+          peak48hFreeze = m.freezeFt;
+        }
+        if (i < end24) {
+          next24h += m.snow;
+          if (m.gust > peakGust24h) {
+            peakGust24h = m.gust;
+            peakGust24hDir = m.gustDir;
+          }
+          const iso = times[i];
+          if (iso && iso.length >= 13 && m.cloud !== null) {
+            const hrNum = parseInt(iso.slice(11, 13), 10);
+            if (hrNum >= 9 && hrNum <= 16) {
+              skiCloud24Sum += m.cloud;
+              skiCloud24Count += 1;
+            }
+          }
+        }
+
+        hourly7d.labels.push(formatHourlyLabel(times[i]));
+        hourly7d.freezeFt.push(m.freezeFt);
+
+        cumRun.mean += m.snow;
+        hourly7d.hourly.mean.push(Number(m.snow.toFixed(2)));
+        hourly7d.cumulative.mean.push(Number(cumRun.mean.toFixed(2)));
+
+        models.forEach(function(mk) {
+          const sv = getModelSnowAt(mk, i);
+          const val = sv !== null ? sv : 0;
+          if (sv !== null) modelStats[mk].present = true;
+          cumRun[mk] += val;
+          hourly7d.hourly[mk].push(Number(val.toFixed(2)));
+          hourly7d.cumulative[mk].push(Number(cumRun[mk].toFixed(2)));
+          modelStats[mk].d7 += val;
+          if (i < end72) modelStats[mk].h72 += val;
+          if (i < end24) modelStats[mk].h24 += val;
+        });
+      }
+
+      const hourly8to15 = {
+        labels: [],
+        gfsCum: [],
+        ecmwfCum: [],
+        meanTotal: 0
+      };
+      let gfs8Run = 0;
+      let ec8Run = 0;
+      for (let i = end7d; i < end15d; i++) {
+        const gv = getModelSnowAt('gfs_seamless', i) || 0;
+        const ev = getModelSnowAt('ecmwf_ifs025', i) || 0;
+        gfs8Run += gv;
+        ec8Run += ev;
+        hourly8to15.labels.push(formatHourlyLabel(times[i]));
+        hourly8to15.gfsCum.push(Number(gfs8Run.toFixed(2)));
+        hourly8to15.ecmwfCum.push(Number(ec8Run.toFixed(2)));
+      }
+      hourly8to15.meanTotal = (gfs8Run + ec8Run) / 2;
+
+      const cycles = [];
+      let activeCycle = null;
+      let gapHours = 0;
+
+      for (let i = nowIdx; i < end15d; i++) {
+        const offset = i - nowIdx;
+        const activeModels = offset < 168 ? models : ['gfs_seamless', 'ecmwf_ifs025'];
+        const m = meanHourMetrics(i, activeModels);
+        const gVal = getModelSnowAt('gfs_seamless', i) || 0;
+        const eVal = getModelSnowAt('ecmwf_ifs025', i) || 0;
+
+        if (m.snow >= 0.1) {
+          if (!activeCycle) {
+            activeCycle = {
+              startIdx: i,
+              endIdx: i,
+              startOffset: offset,
+              meanSnow: m.snow,
+              gfsSnow: gVal,
+              ecmwfSnow: eVal
+            };
+          } else {
+            activeCycle.endIdx = i;
+            activeCycle.meanSnow += m.snow;
+            activeCycle.gfsSnow += gVal;
+            activeCycle.ecmwfSnow += eVal;
+          }
+          gapHours = 0;
+        } else if (activeCycle) {
+          gapHours += 1;
+          if (gapHours > 6) {
+            if (activeCycle.meanSnow >= 0.8) {
+              cycles.push(activeCycle);
+            }
+            activeCycle = null;
+            gapHours = 0;
+          }
+        }
+      }
+      if (activeCycle && activeCycle.meanSnow >= 0.8) {
+        cycles.push(activeCycle);
+      }
+
+      const formattedCycles = cycles.map(function(c) {
+        const leadDays = Math.max(1, Math.round(c.startOffset / 24));
+        const spread = Math.abs(c.gfsSnow - c.ecmwfSnow);
+        const leadPenalty = leadDays * 6.5;
+        const spreadPenalty = Math.min(45, spread * 2.5);
+        const conf = Math.max(5, Math.min(95, Math.round(96 - leadPenalty - spreadPenalty)));
+        return {
+          startLabel: formatShortMonthDay(times[c.startIdx]),
+          endLabel: formatShortMonthDay(times[c.endIdx]),
+          leadDays: leadDays,
+          meanSnow: c.meanSnow,
+          gfsSnow: c.gfsSnow,
+          ecmwfSnow: c.ecmwfSnow,
+          spread: spread,
+          conf: conf
+        };
+      });
+
+      return {
+        past72h: past72h,
+        past24h: past24h,
+        next24h: next24h,
+        next72h: next72h,
+        next7d: next7d,
+        peakGust24h: peakGust24h,
+        peakGust24hDir: peakGust24hDir,
+        peak48hFreeze: Math.round(peak48hFreeze),
+        avgSkiCloud24h: skiCloud24Count > 0 ? Math.round(skiCloud24Sum / skiCloud24Count) : null,
+        hourly7d: hourly7d,
+        modelStats: modelStats,
+        hourly8to15: hourly8to15,
+        cycles: formattedCycles
+      };
+    }
+
+    function computeTrendDelta(resort, trendRaw) {
+      if (!trendRaw || !trendRaw.hourly) return null;
+      const h = trendRaw.hourly;
+      const times = h.time || [];
+      const nowIdx = findNowIndex(times, resort.timezone);
+      const end72 = Math.min(times.length, nowIdx + 72);
+      const targetElevFt = resort.elevations[state.elevTab];
+      const modelElevFt = (trendRaw.elevation !== undefined && trendRaw.elevation !== null) ? trendRaw.elevation * 3.28084 : targetElevFt;
+      const models = ['gfs_seamless', 'ecmwf_ifs025'];
+
+      let currTotal = 0;
+      let prevTotal = 0;
+      let validCount = 0;
+
+      models.forEach(function(m) {
+        const currP = h['precipitation_' + m];
+        const prevP = h['precipitation_previous_day1_' + m];
+        const tempA = h['temperature_2m_' + m];
+        if (!Array.isArray(currP) || !Array.isArray(prevP)) return;
+        let mCurr = 0;
+        let mPrev = 0;
+        let mHas = false;
+        for (let i = nowIdx; i < end72; i++) {
+          const cp = currP[i];
+          const pp = prevP[i];
+          const tv = tempA ? tempA[i] : 25;
+          if (cp !== null && cp !== undefined && pp !== null && pp !== undefined) {
+            const lapsedT = computeLapsedTempF(tv, modelElevFt, targetElevFt);
+            mCurr += calcSnowInches(cp, lapsedT);
+            mPrev += calcSnowInches(pp, lapsedT);
+            mHas = true;
+          }
+        }
+        if (mHas) {
+          currTotal += mCurr;
+          prevTotal += mPrev;
+          validCount += 1;
+        }
+      });
+
+      if (validCount === 0) return null;
+      return (currTotal - prevTotal) / validCount;
+    }
+
+    function evaluateStatus(resort, snow24h, past24h, peakGust, avgSkiCloud) {
+      const windOver = peakGust >= resort.windThreshold;
+      const extremeWind = peakGust >= 60;
+      const hasStormSnow = snow24h >= 5;
+      const hasFreshSnow = (snow24h + past24h) >= 4;
+      const isBluebird = avgSkiCloud !== null && avgSkiCloud < 35;
+
+      if (extremeWind || (windOver && !hasStormSnow && !hasFreshSnow)) {
+        return {
+          tier: 'HOLD / NO-GO',
+          pillClass: 'bg-rose-950/90 text-rose-300 border-rose-500/70',
+          shortClass: 'bg-rose-950 text-rose-300 border-rose-700/70'
+        };
+      }
+      if (hasStormSnow && windOver) {
+        return {
+          tier: 'POWDER / WIND RISK',
+          pillClass: 'bg-amber-950/90 text-amber-300 border-amber-500/70',
+          shortClass: 'bg-amber-950 text-amber-300 border-amber-700/70'
+        };
+      }
+      if (hasStormSnow) {
+        return {
+          tier: 'GO — STORM DAY',
+          pillClass: 'bg-emerald-950/90 text-emerald-300 border-emerald-500/70',
+          shortClass: 'bg-emerald-950 text-emerald-300 border-emerald-700/70'
+        };
+      }
+      if (windOver) {
+        return {
+          tier: 'POWDER / WIND RISK',
+          pillClass: 'bg-amber-950/90 text-amber-300 border-amber-500/70',
+          shortClass: 'bg-amber-950 text-amber-300 border-amber-700/70'
+        };
+      }
+      if (isBluebird) {
+        return {
+          tier: 'BLUEBIRD',
+          pillClass: 'bg-sky-950/90 text-sky-300 border-sky-500/70',
+          shortClass: 'bg-sky-950 text-sky-300 border-sky-700/70'
+        };
+      }
+      if (avgSkiCloud !== null && avgSkiCloud <= 65) {
+        return {
+          tier: 'PARTLY CLOUDY',
+          pillClass: 'bg-slate-800/90 text-sky-200 border-slate-500/70',
+          shortClass: 'bg-slate-800 text-sky-200 border-slate-600/70'
+        };
+      }
+      if (avgSkiCloud !== null && avgSkiCloud > 65) {
+        return {
+          tier: 'OVERCAST / FLAT LIGHT',
+          pillClass: 'bg-slate-800/90 text-slate-300 border-slate-600/70',
+          shortClass: 'bg-slate-800 text-slate-300 border-slate-700/70'
+        };
+      }
+      return {
+        tier: 'NO SKY DATA',
+        pillClass: 'bg-slate-800/90 text-slate-400 border-slate-600/70',
+        shortClass: 'bg-slate-800 text-slate-400 border-slate-700/70'
+      };
+    }
+
+    function renderHeaderMeta() {
+      const resort = getActiveResort();
+      const elevFt = resort.elevations[state.elevTab];
+      const elevLabel = state.elevTab.toUpperCase() + ' ' + elevFt.toLocaleString() + ' ft';
+      document.getElementById('activeResortPill').textContent = resort.name + ' · ' + elevFt.toLocaleString() + ' ft';
+      document.getElementById('activeResortPillMobile').textContent = resort.name;
+      document.getElementById('activeElevReadoutMobile').textContent = elevLabel;
+      document.getElementById('activeElevHeader').textContent = elevLabel;
+      document.getElementById('slrBadgeMini').textContent = state.autoTemp ? 'Auto SLR' : state.manualSlr + ':1 SLR';
+
+      document.querySelectorAll('.elev-btn').forEach(function(btn) {
+        if (btn.dataset.elev === state.elevTab) {
+          btn.className = 'elev-btn px-2 py-1 rounded-md bg-sky-600 text-white transition';
+        } else {
+          btn.className = 'elev-btn px-2 py-1 rounded-md text-slate-400 hover:text-slate-100 transition';
+        }
+      });
+    }
+
+    function renderAvyUI() {
+      const avy = state.avyStore[state.activeRegion];
+      const region = getActiveRegion();
+      const topEl = document.getElementById('avyBadgeTop');
+      const p2El = document.getElementById('avyBadgePhase2');
+      const sumEl = document.getElementById('avySummaryText');
+      const linkEl = document.getElementById('avyCenterLink');
+
+      if (!avy) {
+        topEl.textContent = 'Avy: Loading...';
+        return;
+      }
+
+      const cls = getAvyBadgeClasses(avy.level);
+      topEl.className = 'px-2.5 py-1 rounded-full text-xs font-bold border ' + cls;
+      topEl.textContent = 'Avy: ' + avy.label;
+
+      p2El.className = 'inline-block px-2 py-0.5 rounded text-xs font-bold border ' + cls;
+      p2El.textContent = avy.label;
+      sumEl.textContent = avy.summary;
+      linkEl.href = avy.url || region.avalanche.url;
+      linkEl.textContent = region.avalanche.label + ' →';
+    }
+
+    function renderHighResAndMatrix() {
+      const resort = getActiveResort();
+      const srRaw = state.shortRangeStore[resort.id];
+      const ensRaw = state.ensembleStore[resort.id];
+      const sr = processShortRange(resort, srRaw);
+      const ens = processEnsemble(resort, ensRaw);
+
+      if (!sr && !ens) return;
+
+      const snow24 = sr ? sr.snow24h : (ens ? ens.next24h : 0);
+      const peakGust = sr ? sr.peakGust : (ens ? ens.peakGust24h : 0);
+      const gustDir = sr ? sr.peakGustDir : (ens ? ens.peakGust24hDir : null);
+      const skiCloud = sr ? sr.avgSkiCloud : (ens ? ens.avgSkiCloud24h : null);
+      const skyLabel = sr ? sr.skyLabel : (skiCloud === null ? 'No Data' : (skiCloud < 35 ? 'True Bluebird' : (skiCloud <= 65 ? 'Partly Cloudy' : 'Overcast / Flat Light')));
+
+      document.getElementById('shortRangeBadge').textContent = sr ? sr.source : 'Ensemble Fallback';
+      document.getElementById('hrSnowVal').textContent = snow24.toFixed(1) + '"';
+      document.getElementById('hrSnowSub').textContent = sr ? (sr.source + ' · ' + (state.autoTemp ? 'Auto-Temp SLR' : state.manualSlr + ':1')) : '4-Model Mean';
+      document.getElementById('hrWindVal').textContent = Math.round(peakGust) + ' mph';
+      document.getElementById('hrWindSub').textContent = 'Bearing: ' + degToCompass(gustDir) + (gustDir !== null ? ' (' + Math.round(gustDir) + '°)' : '');
+
+      if (sr && sr.minFreeze !== null && sr.maxFreeze !== null) {
+        document.getElementById('hrFrzVal').textContent = sr.minFreeze.toLocaleString() + '–' + sr.maxFreeze.toLocaleString() + "'";
+      } else if (ens) {
+        document.getElementById('hrFrzVal').textContent = 'Peak ' + ens.peak48hFreeze.toLocaleString() + "'";
+      } else {
+        document.getElementById('hrFrzVal').textContent = '--';
+      }
+
+      document.getElementById('hrCloudVal').textContent = skiCloud !== null ? skiCloud + '%' : '--';
+      document.getElementById('hrCloudSub').textContent = skyLabel;
+
+      const status = evaluateStatus(resort, snow24, ens ? ens.past24h : 0, peakGust, skiCloud);
+      const pill = document.getElementById('decisionStatusPill');
+      pill.textContent = status.tier;
+      pill.className = 'px-3 py-1 rounded-full text-xs font-extrabold tracking-wide border ' + status.pillClass;
+
+      document.getElementById('matrix72hSnow').textContent = ens ? ens.next72h.toFixed(1) + '"' : '--';
+
+      const trendDelta = computeTrendDelta(resort, state.trendStore[resort.id]);
+      const trendEl = document.getElementById('trendDiffPill');
+      if (trendDelta !== null && Math.abs(trendDelta) >= 0.1) {
+        trendEl.classList.remove('hidden');
+        if (trendDelta > 0) {
+          trendEl.textContent = '▲ +' + trendDelta.toFixed(1) + '" vs yest';
+          trendEl.className = 'px-2 py-0.5 rounded text-xs font-mono font-bold bg-emerald-950 text-emerald-300 border border-emerald-700/60';
+        } else {
+          trendEl.textContent = '▼ ' + trendDelta.toFixed(1) + '" vs yest';
+          trendEl.className = 'px-2 py-0.5 rounded text-xs font-mono font-bold bg-rose-950 text-rose-300 border border-rose-700/60';
+        }
+      } else {
+        trendEl.classList.add('hidden');
+      }
+
+      const upperRiskHigh = peakGust >= resort.windThreshold;
+      const liftTitle = document.getElementById('liftRiskTitle');
+      const liftDetail = document.getElementById('liftRiskDetail');
+      const liftSurface = document.getElementById('liftRiskSurface');
+
+      if (upperRiskHigh) {
+        liftTitle.textContent = 'HIGH HOLD RISK (Peak ' + Math.round(peakGust) + ' mph ≥ ' + resort.windThreshold + ' mph)';
+        liftTitle.className = 'text-sm font-bold text-rose-300 mt-1';
+      } else {
+        liftTitle.textContent = 'LOW HOLD RISK (Peak ' + Math.round(peakGust) + ' mph < ' + resort.windThreshold + ' mph)';
+        liftTitle.className = 'text-sm font-bold text-emerald-300 mt-1';
+      }
+      liftDetail.textContent = 'Prevailing Wind Direction: ' + degToCompass(gustDir) + (gustDir !== null ? ' (' + Math.round(gustDir) + '°)' : '');
+      liftSurface.textContent = peakGust >= 60
+        ? 'Surface/Mid-Mountain Skiing: Extreme wind — check resort status'
+        : 'Surface/Mid-Mountain Skiing: Lower/protected lifts typically open';
+
+      const peak48 = ens ? ens.peak48hFreeze : (sr ? sr.maxFreeze : null);
+      const baseFt = resort.elevations.base;
+      document.getElementById('peak48hFreeze').textContent = peak48 !== null ? peak48.toLocaleString() + ' ft' : '--';
+      if (peak48 !== null) {
+        const diff = peak48 - baseFt;
+        const frzSub = document.getElementById('peak48hFreezeSub');
+        if (diff > 500) {
+          frzSub.textContent = '+' + diff.toLocaleString() + ' ft above base (' + baseFt.toLocaleString() + ' ft) — watch lower-mtn mix';
+          frzSub.className = 'text-xs text-amber-300 mt-1';
+        } else {
+          frzSub.textContent = 'At or below base (' + baseFt.toLocaleString() + ' ft) — all-snow profile';
+          frzSub.className = 'text-xs text-emerald-300 mt-1';
+        }
+      }
+
+      document.getElementById('lastUpdatedLabel').textContent = 'Updated ' + new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+    }
+
+    function applyMobileLeaderboardColumns() {
+      const isMobile = window.innerWidth < 768;
+      const pastCols = document.querySelectorAll('.lb-col-past');
+      const fcstCols = document.querySelectorAll('.lb-col-forecast');
+      pastCols.forEach(function(el) {
+        if (!isMobile || state.mobileLeaderboardMode === 'past') el.classList.remove('hidden');
+        else el.classList.add('hidden');
+      });
+      fcstCols.forEach(function(el) {
+        if (!isMobile || state.mobileLeaderboardMode === 'forecast') el.classList.remove('hidden');
+        else el.classList.add('hidden');
+      });
+
+      const pastBtn = document.getElementById('mobileTabPast');
+      const fcstBtn = document.getElementById('mobileTabForecast');
+      if (state.mobileLeaderboardMode === 'past') {
+        pastBtn.className = 'px-2.5 py-1 rounded-md bg-sky-600 text-white transition';
+        fcstBtn.className = 'px-2.5 py-1 rounded-md text-slate-400 transition';
+      } else {
+        fcstBtn.className = 'px-2.5 py-1 rounded-md bg-sky-600 text-white transition';
+        pastBtn.className = 'px-2.5 py-1 rounded-md text-slate-400 transition';
+      }
+    }
+
+    function renderLeaderboard() {
+      const region = getActiveRegion();
+      document.getElementById('leaderboardRegionLabel').textContent = '· ' + region.name;
+      const rows = region.resorts.map(function(r) {
+        const ens = processEnsemble(r, state.ensembleStore[r.id]);
+        const sr = processShortRange(r, state.shortRangeStore[r.id]);
+        const plus24 = sr ? sr.snow24h : (ens ? ens.next24h : 0);
+        const gust = sr ? sr.peakGust : (ens ? ens.peakGust24h : 0);
+        const cloud = sr ? sr.avgSkiCloud : (ens ? ens.avgSkiCloud24h : null);
+        const status = evaluateStatus(r, plus24, ens ? ens.past24h : 0, gust, cloud);
+        return {
+          resort: r,
+          past72h: ens ? ens.past72h : 0,
+          past24h: ens ? ens.past24h : 0,
+          plus24: plus24,
+          plus72: ens ? ens.next72h : 0,
+          plus7d: ens ? ens.next7d : 0,
+          gust: gust,
+          status: status,
+          loaded: Boolean(ens)
+        };
+      });
+
+      rows.sort(function(a, b) { return b.plus72 - a.plus72; });
+
+      const tbody = document.getElementById('leaderboardBody');
+      tbody.innerHTML = '';
+
+      rows.forEach(function(item) {
+        const tr = document.createElement('tr');
+        const isActive = item.resort.id === state.activeResortId;
+        tr.className = 'cursor-pointer transition ' + (isActive ? 'bg-sky-950/50' : 'hover:bg-slate-800/50');
+        tr.innerHTML =
+          '<td class="py-2.5 pr-2 font-semibold text-slate-100 whitespace-nowrap">' +
+            '<div class="flex items-center gap-1.5">' +
+              (isActive ? '<span class="w-1.5 h-1.5 rounded-full bg-sky-400"></span>' : '') +
+              '<span>' + item.resort.name + '</span>' +
+            '</div>' +
+          '</td>' +
+          '<td class="py-2.5 px-2 text-right font-mono text-slate-400 lb-col-past">' + (item.loaded ? item.past72h.toFixed(1) + '"' : '--') + '</td>' +
+          '<td class="py-2.5 px-2 text-right font-mono text-slate-300 lb-col-past">' + (item.loaded ? item.past24h.toFixed(1) + '"' : '--') + '</td>' +
+          '<td class="py-2.5 px-2 text-right font-mono font-bold text-sky-300 lb-col-forecast">' + (item.loaded ? item.plus24.toFixed(1) + '"' : '--') + '</td>' +
+          '<td class="py-2.5 px-2 text-right font-mono font-bold text-cyan-300 lb-col-forecast">' + (item.loaded ? item.plus72.toFixed(1) + '"' : '--') + '</td>' +
+          '<td class="py-2.5 px-2 text-right font-mono text-slate-200 lb-col-forecast">' + (item.loaded ? item.plus7d.toFixed(1) + '"' : '--') + '</td>' +
+          '<td class="py-2.5 px-2 text-right font-mono ' + (item.gust >= item.resort.windThreshold ? 'text-rose-300 font-bold' : 'text-slate-300') + ' lb-col-forecast">' + (item.loaded ? Math.round(item.gust) + ' mph' : '--') + '</td>' +
+          '<td class="py-2.5 pl-2 text-right whitespace-nowrap"><span class="px-2 py-0.5 rounded text-[10px] font-bold border ' + item.status.shortClass + '">' + item.status.tier + '</span></td>';
+
+        tr.addEventListener('click', function() {
+          selectResort(item.resort.id);
+        });
+        tbody.appendChild(tr);
+      });
+
+      applyMobileLeaderboardColumns();
+    }
+
+    function buildDays1to7Config(resort, ens) {
+      const h7 = ens.hourly7d;
+      const modeKey = state.chart1to7Mode === 'hourly' ? 'hourly' : 'cumulative';
+      const series = h7[modeKey];
+      const baseElev = resort.elevations.base;
+
+      const datasets = [
+        {
+          label: 'GFS',
+          data: series.gfs_seamless,
+          borderColor: '#22d3ee',
+          backgroundColor: '#22d3ee',
+          borderWidth: 2,
+          pointRadius: 0,
+          pointHoverRadius: 4,
+          tension: 0.25,
+          yAxisID: 'y'
+        },
+        {
+          label: 'ECMWF',
+          data: series.ecmwf_ifs025,
+          borderColor: '#34d399',
+          backgroundColor: '#34d399',
+          borderWidth: 2,
+          pointRadius: 0,
+          pointHoverRadius: 4,
+          tension: 0.25,
+          yAxisID: 'y'
+        },
+        {
+          label: 'GEM',
+          data: series.gem_seamless,
+          borderColor: '#fbbf24',
+          backgroundColor: '#fbbf24',
+          borderWidth: 2,
+          pointRadius: 0,
+          pointHoverRadius: 4,
+          tension: 0.25,
+          yAxisID: 'y'
+        },
+        {
+          label: 'ICON',
+          data: series.icon_seamless,
+          borderColor: '#fb7185',
+          backgroundColor: '#fb7185',
+          borderWidth: 2,
+          pointRadius: 0,
+          pointHoverRadius: 4,
+          tension: 0.25,
+          yAxisID: 'y'
+        },
+        {
+          label: 'Ensemble Mean',
+          data: series.mean,
+          borderColor: '#f8fafc',
+          backgroundColor: '#f8fafc',
+          borderWidth: 2.5,
+          borderDash: [5, 5],
+          pointRadius: 0,
+          pointHoverRadius: 4,
+          tension: 0.25,
+          yAxisID: 'y'
+        }
+      ];
+
+      if (state.showFreezeOverlay) {
+        datasets.push({
+          label: 'Freeze Lvl (ft)',
+          data: h7.freezeFt,
+          borderColor: 'rgba(148, 163, 184, 0.75)',
+          backgroundColor: 'rgba(148, 163, 184, 0.75)',
+          borderWidth: 1.5,
+          borderDash: [3, 3],
+          pointRadius: 0,
+          tension: 0.2,
+          yAxisID: 'y1'
+        });
+      }
+
+      const scales = {
+        x: {
+          ticks: {
+            color: '#94a3b8',
+            maxTicksLimit: 8,
+            maxRotation: 0,
+            font: { size: 10 }
+          },
+          grid: { color: 'rgba(51, 65, 85, 0.25)' }
+        },
+        y: {
+          position: 'left',
+          beginAtZero: true,
+          ticks: {
+            color: '#94a3b8',
+            font: { size: 10 },
+            callback: function(v) { return v + '"'; }
+          },
+          grid: { color: 'rgba(51, 65, 85, 0.25)' }
+        }
+      };
+
+      if (state.showFreezeOverlay) {
+        scales.y1 = {
+          position: 'right',
+          beginAtZero: false,
+          ticks: {
+            color: '#94a3b8',
+            font: { size: 10 },
+            callback: function(v) { return Math.round(v).toLocaleString() + "'"; }
+          },
+          grid: { drawOnChartArea: false }
+        };
+      }
+
+      return {
+        type: 'line',
+        data: {
+          labels: h7.labels,
+          datasets: datasets
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          interaction: { mode: 'index', intersect: false },
+          plugins: {
+            legend: {
+              labels: {
+                color: '#cbd5e1',
+                usePointStyle: true,
+                pointStyle: 'circle',
+                boxWidth: 8,
+                font: { size: 11 }
+              }
+            },
+            tooltip: {
+              backgroundColor: '#0f172a',
+              borderColor: '#334155',
+              borderWidth: 1,
+              titleColor: '#f8fafc',
+              bodyColor: '#cbd5e1',
+              callbacks: {
+                label: function(ctx) {
+                  if (ctx.dataset.yAxisID === 'y1') {
+                    return ctx.dataset.label + ': ' + Number(ctx.parsed.y).toLocaleString() + ' ft';
+                  }
+                  return ctx.dataset.label + ': ' + Number(ctx.parsed.y).toFixed(1) + '"';
+                },
+                afterBody: function(items) {
+                  if (!items || !items.length) return '';
+                  const idx = items[0].dataIndex;
+                  const fz = h7.freezeFt[idx];
+                  if (fz === null || fz === undefined) return '';
+                  const delta = fz - baseElev;
+                  const sign = delta >= 0 ? '+' : '';
+                  return 'Freeze Lvl: ' + fz.toLocaleString() + ' ft (' + sign + delta.toLocaleString() + ' ft vs Base)';
+                }
+              }
+            }
+          },
+          scales: scales
+        }
+      };
+    }
+
+    function renderChartsAndCycles() {
+      const resort = getActiveResort();
+      const ens = processEnsemble(resort, state.ensembleStore[resort.id]);
+      if (!ens) return;
+
+      const elevFt = resort.elevations[state.elevTab];
+      const modeTitle = state.chart1to7Mode === 'hourly' ? 'Hourly Snowfall Rate' : 'Cumulative Snowfall';
+      document.getElementById('chart1to7Subtitle').textContent =
+        resort.name + ' · ' + state.elevTab.toUpperCase() + ' (' + elevFt.toLocaleString() + ' ft) · ' + modeTitle;
+
+      const ctx1 = document.getElementById('days1to7Chart').getContext('2d');
+      if (state.charts.days1to7) state.charts.days1to7.destroy();
+      state.charts.days1to7 = new Chart(ctx1, buildDays1to7Config(resort, ens));
+
+      const cardsWrap = document.getElementById('modelSummaryCards');
+      const cardMeta = [
+        { key: 'gfs_seamless', name: 'GFS', dot: 'bg-cyan-400', text: 'text-cyan-400' },
+        { key: 'ecmwf_ifs025', name: 'ECMWF', dot: 'bg-emerald-400', text: 'text-emerald-400' },
+        { key: 'gem_seamless', name: 'GEM', dot: 'bg-amber-400', text: 'text-amber-400' },
+        { key: 'icon_seamless', name: 'ICON', dot: 'bg-rose-400', text: 'text-rose-400' }
+      ];
+      cardsWrap.innerHTML = '';
+      cardMeta.forEach(function(cm) {
+        const st = ens.modelStats[cm.key];
+        const card = document.createElement('div');
+        card.className = 'bg-slate-950/70 border border-slate-800 rounded-lg p-3';
+        card.innerHTML =
+          '<div class="flex items-center gap-1.5 text-[11px] font-bold tracking-wider ' + cm.text + '">' +
+            '<span class="w-2 h-2 rounded-full ' + cm.dot + '"></span>' +
+            '<span>' + cm.name + '</span>' +
+          '</div>' +
+          '<div class="text-xl font-bold font-mono text-slate-100 mt-1">' + (st.present ? st.d7.toFixed(1) + '"' : '--') + '</div>' +
+          '<div class="text-[11px] text-slate-400 font-mono mt-0.5">' +
+            (st.present ? ('24h: ' + st.h24.toFixed(1) + '" · 72h: ' + st.h72.toFixed(1) + '"') : 'Unavailable') +
+          '</div>';
+        cardsWrap.appendChild(card);
+      });
+
+      const ext = ens.hourly8to15;
+      document.getElementById('days8to15MeanLabel').textContent = 'Days 8–15 Mean: ' + ext.meanTotal.toFixed(1) + '"';
+      const ctx2 = document.getElementById('days8to15Chart').getContext('2d');
+      if (state.charts.days8to15) state.charts.days8to15.destroy();
+      state.charts.days8to15 = new Chart(ctx2, {
+        type: 'line',
+        data: {
+          labels: ext.labels,
+          datasets: [
             {
-                id: 'alta',
-                name: 'Alta',
-                lat: 40.5884,
-                lon: -111.6379,
-                elevations: { base: 8530, mid: 9500, summit: 10550 }
+              label: 'GFS (Days 8–15)',
+              data: ext.gfsCum,
+              borderColor: '#22d3ee',
+              backgroundColor: '#22d3ee',
+              borderWidth: 2,
+              pointRadius: 0,
+              pointHoverRadius: 4,
+              tension: 0.25
             },
             {
-                id: 'snowbird',
-                name: 'Snowbird',
-                lat: 40.5830,
-                lon: -111.6555,
-                elevations: { base: 7760, mid: 9400, summit: 11000 }
+              label: 'ECMWF (Days 8–15)',
+              data: ext.ecmwfCum,
+              borderColor: '#34d399',
+              backgroundColor: '#34d399',
+              borderWidth: 2,
+              pointRadius: 0,
+              pointHoverRadius: 4,
+              tension: 0.25
             }
-        ];
-
-        const MODELS = [
-            { id: 'gfs_seamless', label: 'GFS', fullName: 'NOAA GFS', color: '#22d3ee' },
-            { id: 'ecmwf_ifs025', label: 'ECMWF', fullName: 'ECMWF IFS', color: '#34d399' },
-            { id: 'gem_seamless', label: 'GEM', fullName: 'CMC GEM', color: '#fbbf24' },
-            { id: 'icon_seamless', label: 'ICON', fullName: 'DWD ICON', color: '#fb7185' }
-        ];
-
-        const SHORT_RANGE_MODELS = [
-            { id: 'ncep_rrfs_conus', label: 'RRFS', color: '#38bdf8' },
-            { id: 'ncep_nbm_conus', label: 'NBM', color: '#a78bfa' }
-        ];
-
-        const EXTENDED_MODELS = [
-            { id: 'gfs_seamless', label: 'GFS', color: '#22d3ee' },
-            { id: 'ecmwf_ifs025', label: 'ECMWF', color: '#34d399' }
-        ];
-
-        const CACHE_TTL_MS = 15 * 60 * 1000;
-        const CACHE_PREFIX = 'lcc_storm_v3_';
-        const FT_TO_M = 0.3048;
-
-        /* ============================================================================
-         * 2. APPLICATION STATE
-         * ============================================================================ */
-        const state = {
-            selectedResortId: 'alta',
-            elevationKey: 'summit',
-            chartMode: 'cumulative',
-            rankBy: 'h72',
-            autoTempSlr: true,
-            manualSlr: 12,
-            dataStore: {},
-            summitStore: {},
-            shortRangeStore: {},
-            extendedStore: {},
-            chartInstance: null,
-            extendedChartInstance: null
-        };
-
-        /* ============================================================================
-         * 3. CACHE HELPERS (15-Minute localStorage TTL)
-         * ============================================================================ */
-        function makeCacheKey(keyA, keyB) {
-            return `${CACHE_PREFIX}${keyA}_${keyB}`;
-        }
-
-        function readCache(keyA, keyB) {
-            try {
-                const raw = localStorage.getItem(makeCacheKey(keyA, keyB));
-                if (!raw) return null;
-                const parsed = JSON.parse(raw);
-                if (!parsed || !parsed.timestamp || !parsed.payload) return null;
-                if (Date.now() - parsed.timestamp > CACHE_TTL_MS) return null;
-                return parsed;
-            } catch (e) {
-                return null;
-            }
-        }
-
-        function writeCache(keyA, keyB, payload) {
-            try {
-                localStorage.setItem(
-                    makeCacheKey(keyA, keyB),
-                    JSON.stringify({ timestamp: Date.now(), payload })
-                );
-            } catch (e) {
-                console.warn('localStorage write skipped:', e);
-            }
-        }
-
-        /* ============================================================================
-         * 4. SLR ENGINE & FORMATTING HELPERS
-         * ============================================================================ */
-        function getAutoSlrFromTemp(tempF) {
-            if (tempF === null || tempF === undefined || Number.isNaN(tempF)) return 12;
-            if (tempF >= 34) return 8;
-            if (tempF >= 30) return 10;
-            if (tempF >= 26) return 12;
-            if (tempF >= 20) return 14;
-            if (tempF >= 14) return 16;
-            if (tempF >= 8) return 18;
-            return 20;
-        }
-
-        function computeModelHourlySnow(modelData) {
-            const len = (modelData && modelData.time) ? modelData.time.length : 0;
-            const out = new Array(len).fill(0);
-            for (let i = 0; i < len; i++) {
-                const swe = Number(modelData.precipitation[i] || 0);
-                const tempF = modelData.temperature_2m ? modelData.temperature_2m[i] : null;
-                const slr = state.autoTempSlr ? getAutoSlrFromTemp(tempF) : state.manualSlr;
-                out[i] = swe * slr;
-            }
-            return out;
-        }
-
-        function computeCumulative(arr) {
-            let running = 0;
-            return arr.map((v) => {
-                running += v || 0;
-                return Number(running.toFixed(2));
-            });
-        }
-
-        function sumSlice(arr, hours) {
-            const endIdx = Math.min(arr.length, hours);
-            let s = 0;
-            for (let i = 0; i < endIdx; i++) {
-                s += arr[i] || 0;
-            }
-            return s;
-        }
-
-        function sumSliceRange(arr, startIdx, hours) {
-            const endIdx = Math.min(arr.length, startIdx + hours);
-            let s = 0;
-            for (let i = startIdx; i < endIdx; i++) {
-                s += arr[i] || 0;
-            }
-            return s;
-        }
-
-        function findCurrentDenverHourIdx(isoTimes) {
-            if (!isoTimes || isoTimes.length === 0) return 0;
-            const nowMs = Date.now();
-            const idx = isoTimes.findIndex((t) => new Date(t).getTime() >= nowMs - 3600000);
-            return idx >= 0 ? idx : 0;
-        }
-
-        function formatChartLabels(isoTimes) {
-            const days = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
-            return isoTimes.map((iso) => {
-                const d = new Date(iso);
-                const dayName = days[d.getDay()];
-                const mon = d.getMonth() + 1;
-                const dayNum = d.getDate();
-                const hr24 = d.getHours();
-                const suffix = hr24 >= 12 ? 'p' : 'a';
-                const hr12 = hr24 % 12 === 0 ? 12 : hr24 % 12;
-                return `${dayName} ${mon}/${dayNum} ${hr12}${suffix}`;
-            });
-        }
-
-        /* ============================================================================
-         * 5. OPEN-METEO API FETCHERS
-         * ============================================================================ */
-        async function fetchResortElevationData(resort, elevKey, forceRefresh) {
-            const storeKey = `${resort.id}_${elevKey}`;
-            if (!forceRefresh) {
-                const cached = readCache(resort.id, elevKey);
-                if (cached) {
-                    state.dataStore[storeKey] = cached.payload;
-                    if (elevKey === 'summit') {
-                        state.summitStore[resort.id] = cached.payload;
-                    }
-                    return { source: 'cache', timestamp: cached.timestamp };
+          ]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          interaction: { mode: 'index', intersect: false },
+          plugins: {
+            legend: {
+              labels: {
+                color: '#cbd5e1',
+                usePointStyle: true,
+                pointStyle: 'circle',
+                boxWidth: 8,
+                font: { size: 11 }
+              }
+            },
+            tooltip: {
+              backgroundColor: '#0f172a',
+              borderColor: '#334155',
+              borderWidth: 1,
+              callbacks: {
+                label: function(ctx) {
+                  return ctx.dataset.label + ': ' + Number(ctx.parsed.y).toFixed(1) + '"';
                 }
+              }
             }
-
-            const elevMeters = Math.round(resort.elevations[elevKey] * FT_TO_M);
-            const url = new URL('https://api.open-meteo.com/v1/forecast');
-            url.searchParams.set('latitude', resort.lat);
-            url.searchParams.set('longitude', resort.lon);
-            url.searchParams.set('elevation', elevMeters);
-            url.searchParams.set('hourly', 'temperature_2m,precipitation,wind_gusts_10m,freezing_level_height,cloud_cover');
-            url.searchParams.set('temperature_unit', 'fahrenheit');
-            url.searchParams.set('wind_speed_unit', 'mph');
-            url.searchParams.set('precipitation_unit', 'inch');
-            url.searchParams.set('forecast_days', '7');
-            url.searchParams.set('timezone', 'America/Denver');
-            url.searchParams.set('models', MODELS.map((m) => m.id).join(','));
-
-            const res = await fetch(url.toString());
-            if (!res.ok) {
-                throw new Error(`Open-Meteo HTTP ${res.status} for ${resort.name} (${elevKey})`);
+          },
+          scales: {
+            x: {
+              ticks: {
+                color: '#94a3b8',
+                maxTicksLimit: 8,
+                maxRotation: 0,
+                font: { size: 10 }
+              },
+              grid: { color: 'rgba(51, 65, 85, 0.25)' }
+            },
+            y: {
+              beginAtZero: true,
+              ticks: {
+                color: '#94a3b8',
+                font: { size: 10 },
+                callback: function(v) { return v + '"'; }
+              },
+              grid: { color: 'rgba(51, 65, 85, 0.25)' }
             }
-            const json = await res.json();
-            const hourly = json.hourly;
-            const time = hourly.time || [];
-
-            const payload = { resortId: resort.id, elevKey, models: {} };
-            MODELS.forEach((model) => {
-                const suffix = `_${model.id}`;
-                const getSeries = (varName) => hourly[`${varName}${suffix}`] || hourly[varName] || [];
-                payload.models[model.id] = {
-                    modelId: model.id,
-                    time,
-                    temperature_2m: getSeries('temperature_2m'),
-                    precipitation: getSeries('precipitation'),
-                    wind_gusts_10m: getSeries('wind_gusts_10m'),
-                    freezing_level_ft: getSeries('freezing_level_height'),
-                    cloud_cover: getSeries('cloud_cover')
-                };
-            });
-
-            state.dataStore[storeKey] = payload;
-            if (elevKey === 'summit') {
-                state.summitStore[resort.id] = payload;
-            }
-            writeCache(resort.id, elevKey, payload);
-            return { source: 'live', timestamp: Date.now() };
+          }
         }
+      });
 
-        async function fetchShortRangeData(resort, elevKey, forceRefresh) {
-            const storeKey = `${resort.id}_${elevKey}`;
-            const cacheKey = `sr_${storeKey}`;
-            if (!forceRefresh) {
-                const cached = readCache(cacheKey, '24h');
-                if (cached) {
-                    state.shortRangeStore[storeKey] = cached.payload;
-                    return { source: 'cache', timestamp: cached.timestamp };
-                }
-            }
+      renderConsensusAndCycles(resort, ens);
+    }
 
-            const elevMeters = Math.round(resort.elevations[elevKey] * FT_TO_M);
-            const url = new URL('https://api.open-meteo.com/v1/forecast');
-            url.searchParams.set('latitude', resort.lat);
-            url.searchParams.set('longitude', resort.lon);
-            url.searchParams.set('elevation', elevMeters);
-            url.searchParams.set('hourly', 'temperature_2m,precipitation,wind_gusts_10m,freezing_level_height,cloud_cover');
-            url.searchParams.set('temperature_unit', 'fahrenheit');
-            url.searchParams.set('wind_speed_unit', 'mph');
-            url.searchParams.set('precipitation_unit', 'inch');
-            url.searchParams.set('forecast_days', '2');
-            url.searchParams.set('timezone', 'America/Denver');
-            url.searchParams.set('models', SHORT_RANGE_MODELS.map((m) => m.id).join(','));
+    function renderConsensusAndCycles(resort, ens) {
+      const modelKeys = ['gfs_seamless', 'ecmwf_ifs025', 'gem_seamless', 'icon_seamless'];
+      const modelNames = { gfs_seamless: 'GFS', ecmwf_ifs025: 'ECMWF', gem_seamless: 'GEM', icon_seamless: 'ICON' };
+      const totals = [];
 
-            const res = await fetch(url.toString());
-            if (!res.ok) {
-                throw new Error(`Short-Range HTTP ${res.status}`);
-            }
-            const json = await res.json();
-            const hourly = json.hourly;
-            const time = hourly.time || [];
-
-            const payload = { resortId: resort.id, elevKey, models: {} };
-            SHORT_RANGE_MODELS.forEach((m) => {
-                const suffix = `_${m.id}`;
-                const getSeries = (varName) => hourly[`${varName}${suffix}`] || hourly[varName] || [];
-                payload.models[m.id] = {
-                    time,
-                    temperature_2m: getSeries('temperature_2m'),
-                    precipitation: getSeries('precipitation'),
-                    wind_gusts_10m: getSeries('wind_gusts_10m'),
-                    freezing_level_ft: getSeries('freezing_level_height'),
-                    cloud_cover: getSeries('cloud_cover')
-                };
-            });
-
-            state.shortRangeStore[storeKey] = payload;
-            writeCache(cacheKey, '24h', payload);
-            return { source: 'live', timestamp: Date.now() };
+      modelKeys.forEach(function(k) {
+        if (ens.modelStats[k] && ens.modelStats[k].present) {
+          totals.push({ name: modelNames[k], val: ens.modelStats[k].d7 });
         }
-
-        async function fetchExtendedData(resort, elevKey, forceRefresh) {
-            const storeKey = `${resort.id}_${elevKey}`;
-            const cacheKey = `ext_${storeKey}`;
-            if (!forceRefresh) {
-                const cached = readCache(cacheKey, '16d');
-                if (cached) {
-                    state.extendedStore[storeKey] = cached.payload;
-                    return { source: 'cache', timestamp: cached.timestamp };
-                }
-            }
-
-            const elevMeters = Math.round(resort.elevations[elevKey] * FT_TO_M);
-            const url = new URL('https://api.open-meteo.com/v1/forecast');
-            url.searchParams.set('latitude', resort.lat);
-            url.searchParams.set('longitude', resort.lon);
-            url.searchParams.set('elevation', elevMeters);
-            url.searchParams.set('hourly', 'temperature_2m,precipitation');
-            url.searchParams.set('temperature_unit', 'fahrenheit');
-            url.searchParams.set('precipitation_unit', 'inch');
-            url.searchParams.set('forecast_days', '16');
-            url.searchParams.set('timezone', 'America/Denver');
-            url.searchParams.set('models', EXTENDED_MODELS.map((m) => m.id).join(','));
-
-            const res = await fetch(url.toString());
-            if (!res.ok) {
-                throw new Error(`Extended HTTP ${res.status}`);
-            }
-            const json = await res.json();
-            const hourly = json.hourly;
-            const time = hourly.time || [];
-
-            const payload = { resortId: resort.id, elevKey, models: {} };
-            EXTENDED_MODELS.forEach((m) => {
-                const suffix = `_${m.id}`;
-                const getSeries = (varName) => hourly[`${varName}${suffix}`] || hourly[varName] || [];
-                payload.models[m.id] = {
-                    time,
-                    temperature_2m: getSeries('temperature_2m'),
-                    precipitation: getSeries('precipitation')
-                };
-            });
-
-            state.extendedStore[storeKey] = payload;
-            writeCache(cacheKey, '16d', payload);
-            return { source: 'live', timestamp: Date.now() };
-        }
-
-        async function loadAllData(forceRefresh = false) {
-            setLoading(true);
-            hideError();
-
-            try {
-                const tasks = [];
-                let anyLive = false;
-                let oldestTs = Date.now();
-
-                for (const resort of RESORTS) {
-                    tasks.push(
-                        fetchResortElevationData(resort, state.elevationKey, forceRefresh).then((meta) => {
-                            if (meta.source === 'live') anyLive = true;
-                            if (meta.timestamp < oldestTs) oldestTs = meta.timestamp;
-                        })
-                    );
-                    if (state.elevationKey !== 'summit') {
-                        tasks.push(
-                            fetchResortElevationData(resort, 'summit', forceRefresh).then((meta) => {
-                                if (meta.source === 'live') anyLive = true;
-                                if (meta.timestamp < oldestTs) oldestTs = meta.timestamp;
-                            })
-                        );
-                    }
-                    tasks.push(
-                        fetchShortRangeData(resort, state.elevationKey, forceRefresh).catch((e) => {
-                            console.warn('SR fetch skipped:', e);
-                        })
-                    );
-                    tasks.push(
-                        fetchExtendedData(resort, state.elevationKey, forceRefresh).catch((e) => {
-                            console.warn('EXT fetch skipped:', e);
-                        })
-                    );
-                }
-
-                await Promise.all(tasks);
-
-                const badge = document.getElementById('cacheStatusBadge');
-                const timeStr = new Date(oldestTs).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
-                if (anyLive) {
-                    badge.textContent = `Live • Updated ${timeStr}`;
-                    badge.className = 'px-2.5 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-500/30 text-emerald-300 text-[11px] font-semibold';
-                } else {
-                    badge.textContent = `Cached (${timeStr})`;
-                    badge.className = 'px-2.5 py-0.5 rounded-full bg-cyan-500/15 border border-cyan-500/30 text-cyan-300 text-[11px] font-semibold';
-                }
-
-                renderAll();
-            } catch (err) {
-                console.error(err);
-                showError(err.message || 'Failed to fetch weather data from Open-Meteo.');
-            } finally {
-                setLoading(false);
-            }
-        }
-
-        /* ============================================================================
-         * 6. METRICS COMPUTATION
-         * ============================================================================ */
-        function computeResortMetrics(resort) {
-            const payload = state.dataStore[`${resort.id}_${state.elevationKey}`];
-            const summitPayload = state.summitStore[resort.id] || payload;
-            if (!payload) return null;
-
-            const refTimes = payload.models[MODELS[0].id].time || [];
-            const nowIdx = findCurrentDenverHourIdx(refTimes);
-            const perModelHourly = {};
-            const perModelTotals = {};
-
-            MODELS.forEach((m) => {
-                const hourlySnow = computeModelHourlySnow(payload.models[m.id]);
-                perModelHourly[m.id] = hourlySnow;
-                perModelTotals[m.id] = {
-                    h24: sumSliceRange(hourlySnow, nowIdx, 24),
-                    h48: sumSliceRange(hourlySnow, nowIdx, 48),
-                    h72: sumSliceRange(hourlySnow, nowIdx, 72),
-                    h168: sumSlice(hourlySnow, 168)
-                };
-            });
-
-            const ensembleHourly = refTimes.map((_, i) => {
-                const sum = MODELS.reduce((acc, m) => acc + (perModelHourly[m.id][i] || 0), 0);
-                return sum / MODELS.length;
-            });
-
-            const h24 = sumSliceRange(ensembleHourly, nowIdx, 24);
-            const h48 = sumSliceRange(ensembleHourly, nowIdx, 48);
-            const h72 = sumSliceRange(ensembleHourly, nowIdx, 72);
-            const h168 = sumSlice(ensembleHourly, 168);
-
-            /* Peak Summit Wind Gusts (48h rolling from nowIdx) */
-            let maxSummitGust48 = 0;
-            MODELS.forEach((m) => {
-                const gusts = (summitPayload.models[m.id] && summitPayload.models[m.id].wind_gusts_10m) || [];
-                const endIdx = Math.min(gusts.length, nowIdx + 48);
-                for (let i = nowIdx; i < endIdx; i++) {
-                    if (gusts[i] !== null && gusts[i] > maxSummitGust48) {
-                        maxSummitGust48 = gusts[i];
-                    }
-                }
-            });
-
-            /* 48h Freezing Level: Average & Peak (Warmest) in feet, rolling from nowIdx */
-            let freezeSum = 0;
-            let freezeCount = 0;
-            let peakFreeze48Ft = -Infinity;
-            MODELS.forEach((m) => {
-                const fl = (payload.models[m.id] && payload.models[m.id].freezing_level_ft) || [];
-                const endIdx = Math.min(fl.length, nowIdx + 48);
-                for (let i = nowIdx; i < endIdx; i++) {
-                    if (fl[i] !== null && !Number.isNaN(fl[i])) {
-                        freezeSum += fl[i];
-                        freezeCount++;
-                        if (fl[i] > peakFreeze48Ft) {
-                            peakFreeze48Ft = fl[i];
-                        }
-                    }
-                }
-            });
-            const avgFreeze48Ft = freezeCount > 0 ? freezeSum / freezeCount : 0;
-            if (peakFreeze48Ft === -Infinity) peakFreeze48Ft = avgFreeze48Ft;
-
-            /* Daytime average cloud cover (next 24h rolling from nowIdx, hours 8-18) for Bluebird check */
-            let cloudSum = 0;
-            let cloudCount = 0;
-            MODELS.forEach((m) => {
-                const cc = (payload.models[m.id] && payload.models[m.id].cloud_cover) || [];
-                const endIdx = Math.min(cc.length, nowIdx + 24);
-                for (let i = nowIdx; i < endIdx; i++) {
-                    const hr = new Date(refTimes[i]).getHours();
-                    if (hr >= 8 && hr <= 18 && cc[i] !== null && !Number.isNaN(cc[i])) {
-                        cloudSum += cc[i];
-                        cloudCount++;
-                    }
-                }
-            });
-            const daytimeAvgCloud24 = cloudCount > 0 ? cloudSum / cloudCount : 100;
-
-            const snowPass = h48 >= 6.0;
-            const windPass = maxSummitGust48 < 40;
-            const freezePass = peakFreeze48Ft < resort.elevations.base;
-
-            let tier = 'hold';
-            let tierLabel = 'HOLD / NO-GO';
-            let tierHeadline = 'HOLD / NO-GO';
-            let tierSubtext = !freezePass
-                ? `Peak freezing level (${Math.round(peakFreeze48Ft).toLocaleString()} ft) exceeds base (${resort.elevations.base.toLocaleString()} ft).`
-                : 'Low snow accumulation in the next 48 hours.';
-
-            if (h24 >= 3.0 && daytimeAvgCloud24 < 25 && maxSummitGust48 < 35 && freezePass) {
-                tier = 'bluebird';
-                tierLabel = 'BLUEBIRD POWDER';
-                tierHeadline = 'BLUEBIRD POWDER';
-                tierSubtext = `Clear skies (${Math.round(daytimeAvgCloud24)}% clouds), fresh snow, light gusts & cold temps.`;
-            } else if (h48 >= 6.0 && freezePass && windPass) {
-                tier = 'go';
-                tierLabel = 'GO — STORM DAY';
-                tierHeadline = 'GO — STORM DAY';
-                tierSubtext = 'All 3 storm-day criteria are met for the next 48 hours.';
-            } else if (h48 >= 6.0 && freezePass && !windPass) {
-                tier = 'wind_risk';
-                tierLabel = 'POWDER / WIND RISK';
-                tierHeadline = 'POWDER / WIND RISK';
-                tierSubtext = 'Expect delayed upper lifts — target protected trees';
-            }
-
-            return {
-                resort,
-                times: refTimes,
-                perModelHourly,
-                perModelTotals,
-                ensembleHourly,
-                totals: { h24, h48, h72, h168 },
-                stormDoor: {
-                    tier,
-                    tierLabel,
-                    tierHeadline,
-                    tierSubtext,
-                    snow48: h48,
-                    snowPass,
-                    maxSummitGust48,
-                    windPass,
-                    avgFreeze48Ft,
-                    peakFreeze48Ft,
-                    freezePass,
-                    daytimeAvgCloud24
-                }
-            };
-        }
-
-        /* ============================================================================
-         * 7. RENDER FUNCTIONS
-         * ============================================================================ */
-        function renderAll() {
-            const metricsList = RESORTS.map((r) => computeResortMetrics(r)).filter(Boolean);
-            if (metricsList.length === 0) return;
-
-            renderLeaderboard(metricsList);
-            const selectedMetrics = metricsList.find((m) => m.resort.id === state.selectedResortId) || metricsList[0];
-            renderShortRangeCard(selectedMetrics.resort);
-            renderChart(selectedMetrics);
-            renderModelSummary(selectedMetrics);
-            renderStormDoorBadge(selectedMetrics);
-            renderStormCycles(selectedMetrics.resort);
-            renderExtendedChart(selectedMetrics.resort);
-        }
-
-        function renderLeaderboard(metricsList) {
-            const sorted = [...metricsList].sort((a, b) => b.totals[state.rankBy] - a.totals[state.rankBy]);
-            const tbody = document.getElementById('leaderboardBody');
-            tbody.innerHTML = '';
-
-            sorted.forEach((m, idx) => {
-                const isSelected = m.resort.id === state.selectedResortId;
-                const tr = document.createElement('tr');
-                tr.className = `cursor-pointer transition-colors ${isSelected ? 'bg-cyan-500/10' : 'hover:bg-slate-800/50'}`;
-                tr.addEventListener('click', () => {
-                    state.selectedResortId = m.resort.id;
-                    renderAll();
-                });
-
-                const badgeClasses = {
-                    bluebird: 'bg-sky-500/15 text-sky-300 border-sky-500/40',
-                    go: 'bg-emerald-500/15 text-emerald-300 border-emerald-500/40',
-                    wind_risk: 'bg-amber-500/15 text-amber-300 border-amber-500/40',
-                    hold: 'bg-rose-500/15 text-rose-300 border-rose-500/40'
-                }[m.stormDoor.tier];
-
-                tr.innerHTML = `
-                    <td class="py-3.5 px-4 font-mono text-xs text-slate-400">#${idx + 1}</td>
-                    <td class="py-3.5 px-4">
-                        <div class="font-bold text-white flex items-center gap-2">
-                            <span>${m.resort.name}</span>
-                            ${isSelected ? '<span class="text-[10px] px-1.5 py-0.5 rounded bg-cyan-500/20 text-cyan-300 uppercase">Viewing</span>' : ''}
-                        </div>
-                        <div class="text-[11px] text-slate-400 font-mono">${m.resort.elevations[state.elevationKey].toLocaleString()} ft (${state.elevationKey})</div>
-                    </td>
-                    <td class="py-3.5 px-4 text-right font-mono font-semibold text-slate-200">${m.totals.h24.toFixed(1)}"</td>
-                    <td class="py-3.5 px-4 text-right font-mono font-semibold text-cyan-300">${m.totals.h72.toFixed(1)}"</td>
-                    <td class="py-3.5 px-4 text-right font-mono font-semibold text-white">${m.totals.h168.toFixed(1)}"</td>
-                    <td class="py-3.5 px-4 text-right font-mono text-xs text-slate-300">${Math.round(m.stormDoor.maxSummitGust48)} mph</td>
-                    <td class="py-3.5 px-4">
-                        <span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold border ${badgeClasses}">● ${m.stormDoor.tierLabel}</span>
-                    </td>
-                `;
-                tbody.appendChild(tr);
-            });
-        }
-
-        function renderShortRangeCard(resort) {
-            const payload = state.shortRangeStore[`${resort.id}_${state.elevationKey}`];
-            const subtitle = document.getElementById('shortRangeSubtitle');
-            if (!payload) {
-                document.getElementById('srSnowVal').textContent = 'N/A';
-                document.getElementById('srGustVal').textContent = 'N/A';
-                document.getElementById('srFreezeVal').textContent = 'N/A';
-                document.getElementById('srCloudVal').textContent = 'N/A';
-                subtitle.textContent = 'High-res data unavailable';
-                return;
-            }
-
-            const refTimes = payload.models[SHORT_RANGE_MODELS[0].id].time || [];
-            const startIdx = findCurrentDenverHourIdx(refTimes);
-            const endIdx = Math.min(refTimes.length, startIdx + 24);
-
-            const startLabel = refTimes[startIdx] ? refTimes[startIdx].slice(5, 16).replace('T', ' ') : 'Now';
-            subtitle.textContent = `${resort.name} (${state.elevationKey.toUpperCase()}) • ${startLabel} → +24h`;
-
-            let snowSum = 0;
-            let peakGust = 0;
-            let minFreeze = Infinity;
-            let maxFreeze = -Infinity;
-            let peakCloud = 0;
-            let modelCount = 0;
-
-            SHORT_RANGE_MODELS.forEach((m) => {
-                const d = payload.models[m.id];
-                if (!d || !d.time.length) return;
-                modelCount++;
-                for (let i = startIdx; i < endIdx; i++) {
-                    const swe = Number(d.precipitation[i] || 0);
-                    const slr = state.autoTempSlr ? getAutoSlrFromTemp(d.temperature_2m[i]) : state.manualSlr;
-                    snowSum += swe * slr;
-                    if (d.wind_gusts_10m[i] !== null && d.wind_gusts_10m[i] > peakGust) {
-                        peakGust = d.wind_gusts_10m[i];
-                    }
-                    if (d.freezing_level_ft[i] !== null && !Number.isNaN(d.freezing_level_ft[i])) {
-                        if (d.freezing_level_ft[i] < minFreeze) minFreeze = d.freezing_level_ft[i];
-                        if (d.freezing_level_ft[i] > maxFreeze) maxFreeze = d.freezing_level_ft[i];
-                    }
-                    if (d.cloud_cover[i] !== null && d.cloud_cover[i] > peakCloud) {
-                        peakCloud = d.cloud_cover[i];
-                    }
-                }
-            });
-
-            const meanSnow = modelCount > 0 ? snowSum / modelCount : 0;
-            document.getElementById('srSnowVal').textContent = `${meanSnow.toFixed(1)}"`;
-            document.getElementById('srGustVal').textContent = `${Math.round(peakGust)} mph`;
-            document.getElementById('srFreezeVal').textContent = minFreeze === Infinity
-                ? '--'
-                : `${Math.round(minFreeze).toLocaleString()}–${Math.round(maxFreeze).toLocaleString()}'`;
-            document.getElementById('srCloudVal').textContent = `${Math.round(peakCloud)}%`;
-        }
-
-        function renderChart(metrics) {
-            const labels = formatChartLabels(metrics.times);
-            const isCum = state.chartMode === 'cumulative';
-
-            document.getElementById('chartSubtitle').textContent =
-                `${metrics.resort.name} • ${state.elevationKey.toUpperCase()} (${metrics.resort.elevations[state.elevationKey].toLocaleString()} ft) • ${isCum ? 'Cumulative' : 'Hourly'} Snowfall`;
-
-            const datasets = MODELS.map((m) => ({
-                label: m.label,
-                data: isCum ? computeCumulative(metrics.perModelHourly[m.id]) : metrics.perModelHourly[m.id].map((v) => Number(v.toFixed(2))),
-                borderColor: m.color,
-                backgroundColor: m.color,
-                borderWidth: 2,
-                pointRadius: 0,
-                tension: 0.25,
-                fill: false
-            }));
-
-            datasets.push({
-                label: 'Ensemble Mean',
-                data: isCum ? computeCumulative(metrics.ensembleHourly) : metrics.ensembleHourly.map((v) => Number(v.toFixed(2))),
-                borderColor: '#f8fafc',
-                borderWidth: 2.5,
-                borderDash: [5, 4],
-                pointRadius: 0,
-                tension: 0.25,
-                fill: false
-            });
-
-            const ctx = document.getElementById('ensembleChart').getContext('2d');
-            if (state.chartInstance) {
-                state.chartInstance.destroy();
-            }
-
-            state.chartInstance = new Chart(ctx, {
-                type: 'line',
-                data: { labels, datasets },
-                options: {
-                    responsive: true,
-                    maintainAspectRatio: false,
-                    interaction: { mode: 'index', intersect: false },
-                    plugins: {
-                        legend: {
-                            position: 'top',
-                            labels: { color: '#cbd5e1', usePointStyle: true, boxWidth: 8, font: { size: 11 } }
-                        },
-                        tooltip: {
-                            backgroundColor: '#0f172a',
-                            titleColor: '#f8fafc',
-                            bodyColor: '#cbd5e1',
-                            borderColor: '#334155',
-                            borderWidth: 1,
-                            callbacks: {
-                                label: (context) => `${context.dataset.label}: ${context.parsed.y.toFixed(2)}"`
-                            }
-                        }
-                    },
-                    scales: {
-                        x: {
-                            grid: { color: 'rgba(51, 65, 85, 0.25)' },
-                            ticks: { color: '#94a3b8', maxTicksLimit: 9, font: { size: 10 } }
-                        },
-                        y: {
-                            beginAtZero: true,
-                            grid: { color: 'rgba(51, 65, 85, 0.25)' },
-                            ticks: { color: '#94a3b8', font: { size: 10 }, callback: (v) => `${v}"` }
-                        }
-                    }
-                }
-            });
-        }
-
-        function renderModelSummary(metrics) {
-            const grid = document.getElementById('modelSummaryGrid');
-            grid.innerHTML = '';
-            MODELS.forEach((m) => {
-                const t = metrics.perModelTotals[m.id];
-                const card = document.createElement('div');
-                card.className = 'p-2.5 rounded-lg bg-slate-950/70 border border-slate-800';
-                card.innerHTML = `
-                    <div class="flex items-center gap-1.5 text-[11px] font-bold" style="color:${m.color}">
-                        <span class="w-2 h-2 rounded-full" style="background:${m.color}"></span>
-                        <span>${m.label}</span>
-                    </div>
-                    <div class="text-base font-mono font-extrabold text-white mt-0.5">${t.h168.toFixed(1)}"</div>
-                    <div class="text-[10px] font-mono text-slate-400">24h: ${t.h24.toFixed(1)}" • 72h: ${t.h72.toFixed(1)}"</div>
-                `;
-                grid.appendChild(card);
-            });
-        }
-
-        function renderStormDoorBadge(metrics) {
-            const sd = metrics.stormDoor;
-            const mainBadge = document.getElementById('stormDoorMainBadge');
-            const banner = document.getElementById('stormDoorBanner');
-            const headline = document.getElementById('stormDoorHeadline');
-            const subtext = document.getElementById('stormDoorSubtext');
-
-            const styles = {
-                bluebird: {
-                    badge: 'bg-sky-500/20 text-sky-300 border-sky-500/50',
-                    banner: 'bg-sky-950/50 border-sky-500/40 text-sky-200'
-                },
-                go: {
-                    badge: 'bg-emerald-500/20 text-emerald-300 border-emerald-500/50',
-                    banner: 'bg-emerald-950/50 border-emerald-500/40 text-emerald-200'
-                },
-                wind_risk: {
-                    badge: 'bg-amber-500/20 text-amber-300 border-amber-500/50',
-                    banner: 'bg-amber-950/40 border-amber-500/40 text-amber-200'
-                },
-                hold: {
-                    badge: 'bg-rose-500/20 text-rose-300 border-rose-500/50',
-                    banner: 'bg-rose-950/40 border-rose-500/40 text-rose-200'
-                }
-            }[sd.tier];
-
-            mainBadge.textContent = sd.tierLabel;
-            mainBadge.className = `px-3 py-1 rounded-full text-[11px] font-extrabold tracking-wider uppercase border ${styles.badge}`;
-            banner.className = `rounded-xl p-4 border text-center transition-colors ${styles.banner}`;
-            headline.textContent = sd.tierHeadline;
-            subtext.textContent = sd.tierSubtext;
-
-            const setCrit = (iconId, pass) => {
-                const el = document.getElementById(iconId);
-                el.textContent = pass ? '✓' : '✕';
-                el.className = `mt-0.5 shrink-0 w-5 h-5 rounded-full flex items-center justify-center text-xs font-bold ${
-                    pass ? 'bg-emerald-500/20 text-emerald-300' : 'bg-rose-500/20 text-rose-300'
-                }`;
-            };
-
-            setCrit('critSnowIcon', sd.snowPass);
-            document.getElementById('critSnowVal').textContent = `${sd.snow48.toFixed(1)}"`;
-            document.getElementById('critSnowVal').className = `text-xs font-mono font-bold ${sd.snowPass ? 'text-emerald-300' : 'text-rose-300'}`;
-
-            setCrit('critWindIcon', sd.windPass);
-            document.getElementById('critWindVal').textContent = `${Math.round(sd.maxSummitGust48)} mph`;
-            document.getElementById('critWindVal').className = `text-xs font-mono font-bold ${sd.windPass ? 'text-emerald-300' : 'text-rose-300'}`;
-
-            setCrit('critFreezeIcon', sd.freezePass);
-            document.getElementById('critFreezeVal').textContent = `${Math.round(sd.peakFreeze48Ft).toLocaleString()} ft`;
-            document.getElementById('critFreezeVal').className = `text-xs font-mono font-bold ${sd.freezePass ? 'text-emerald-300' : 'text-rose-300'}`;
-            document.getElementById('critFreezeTarget').textContent = `Target: Peak < Base (${metrics.resort.elevations.base.toLocaleString()} ft)`;
-            document.getElementById('critFreezeAvg').textContent = `48h Avg: ${Math.round(sd.avgFreeze48Ft).toLocaleString()} ft`;
-        }
-
-        function renderExtendedChart(resort) {
-            const payload = state.extendedStore[`${resort.id}_${state.elevationKey}`];
-            if (!payload) return;
-
-            const refTimes = payload.models[EXTENDED_MODELS[0].id].time || [];
-            const startIdx = Math.min(168, refTimes.length);
-            const sliceTimes = refTimes.slice(startIdx);
-            const labels = formatChartLabels(sliceTimes);
-
-            const datasets = EXTENDED_MODELS.map((m) => {
-                const rawSnow = computeModelHourlySnow(payload.models[m.id]).slice(startIdx);
-                return {
-                    label: `${m.label} (Days 8–15)`,
-                    data: computeCumulative(rawSnow),
-                    borderColor: m.color,
-                    borderWidth: 1.8,
-                    pointRadius: 0,
-                    tension: 0.25,
-                    fill: false
-                };
-            });
-
-            const meanTotal = datasets.reduce((acc, ds) => acc + (ds.data[ds.data.length - 1] || 0), 0) / datasets.length;
-            document.getElementById('extTotalsSummary').textContent = `Days 8–15 Mean: ${meanTotal.toFixed(1)}"`;
-
-            const ctx = document.getElementById('extendedChart').getContext('2d');
-            if (state.extendedChartInstance) {
-                state.extendedChartInstance.destroy();
-            }
-
-            state.extendedChartInstance = new Chart(ctx, {
-                type: 'line',
-                data: { labels, datasets },
-                options: {
-                    responsive: true,
-                    maintainAspectRatio: false,
-                    interaction: { mode: 'index', intersect: false },
-                    plugins: {
-                        legend: {
-                            position: 'top',
-                            labels: { color: '#94a3b8', usePointStyle: true, boxWidth: 8, font: { size: 11 } }
-                        },
-                        tooltip: {
-                            backgroundColor: '#0f172a',
-                            titleColor: '#cbd5e1',
-                            bodyColor: '#94a3b8',
-                            borderColor: '#334155',
-                            borderWidth: 1,
-                            callbacks: {
-                                label: (context) => `${context.dataset.label}: ${context.parsed.y.toFixed(2)}"`
-                            }
-                        }
-                    },
-                    scales: {
-                        x: {
-                            grid: { color: 'rgba(51, 65, 85, 0.2)' },
-                            ticks: { color: '#64748b', maxTicksLimit: 8, font: { size: 10 } }
-                        },
-                        y: {
-                            beginAtZero: true,
-                            grid: { color: 'rgba(51, 65, 85, 0.2)' },
-                            ticks: { color: '#64748b', font: { size: 10 }, callback: (v) => `${v}"` }
-                        }
-                    }
-                }
-            });
-        }
-
-        function renderStormCycles(resort) {
-            document.getElementById('stormCycleResortLabel').textContent = `${resort.name} • ${state.elevationKey.toUpperCase()}`;
-            const grid = document.getElementById('stormCyclesGrid');
-            const extPayload = state.extendedStore[`${resort.id}_${state.elevationKey}`];
-            if (!extPayload) {
-                grid.innerHTML = '<div class="text-xs text-slate-500 col-span-full">Extended forecast data not yet loaded.</div>';
-                return;
-            }
-
-            const times = extPayload.models[EXTENDED_MODELS[0].id].time || [];
-            const modelSnow = {};
-            EXTENDED_MODELS.forEach((m) => {
-                modelSnow[m.id] = computeModelHourlySnow(extPayload.models[m.id]);
-            });
-
-            const meanHourly = times.map((_, i) =>
-                EXTENDED_MODELS.reduce((sum, m) => sum + (modelSnow[m.id][i] || 0), 0) / EXTENDED_MODELS.length
-            );
-
-            const cycles = [];
-            let inCycle = false;
-            let start = 0;
-            let lastSnowIdx = 0;
-
-            for (let i = 0; i < meanHourly.length; i++) {
-                if (meanHourly[i] >= 0.1) {
-                    if (!inCycle) {
-                        inCycle = true;
-                        start = i;
-                    }
-                    lastSnowIdx = i;
-                } else if (inCycle && i - lastSnowIdx > 6) {
-                    cycles.push({ start, end: lastSnowIdx });
-                    inCycle = false;
-                }
-            }
-            if (inCycle) cycles.push({ start, end: lastSnowIdx });
-
-            const significant = cycles.filter((c) => {
-                let tot = 0;
-                for (let i = c.start; i <= c.end; i++) tot += meanHourly[i];
-                return tot >= 1.0;
-            });
-
-            if (significant.length === 0) {
-                grid.innerHTML = '<div class="text-xs text-slate-400 col-span-full p-4 rounded-lg bg-slate-950/60 border border-slate-800">No significant storm cycles (≥ 1.0" total with ≥ 0.1"/hr peaks) detected in Days 1–15.</div>';
-                return;
-            }
-
-            grid.innerHTML = '';
-            significant.forEach((c) => {
-                const startDay = c.start / 24 + 1;
-                const baseLeadScore = Math.max(20, 95 - Math.max(0, startDay - 1.5) * 6.5);
-
-                const modelTotals = EXTENDED_MODELS.map((m) => {
-                    let s = 0;
-                    for (let i = c.start; i <= c.end; i++) s += modelSnow[m.id][i] || 0;
-                    return s;
-                });
-                const meanTot = modelTotals.reduce((a, b) => a + b, 0) / modelTotals.length;
-                const spread = Math.max(...modelTotals) - Math.min(...modelTotals);
-                const spreadPenalty = Math.min(45, (spread / Math.max(meanTot, 1)) * 35);
-                const confidence = Math.max(5, Math.round(baseLeadScore - spreadPenalty));
-
-                const confColor = confidence >= 70
-                    ? 'text-emerald-300 border-emerald-500/40 bg-emerald-500/15'
-                    : confidence >= 45
-                        ? 'text-amber-300 border-amber-500/40 bg-amber-500/15'
-                        : 'text-rose-300 border-rose-500/40 bg-rose-500/15';
-
-                const fmtDate = (iso) => new Date(iso).toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
-                const rangeStr = `${fmtDate(times[c.start])} – ${fmtDate(times[c.end])}`;
-
-                const card = document.createElement('div');
-                card.className = 'p-4 rounded-lg bg-slate-950/70 border border-slate-800 flex flex-col justify-between gap-2';
-                card.innerHTML = `
-                    <div class="flex items-center justify-between gap-2">
-                        <span class="text-xs font-semibold text-slate-200">${rangeStr}</span>
-                        <span class="px-2 py-0.5 rounded-full text-[11px] font-bold border ${confColor}">${confidence}% Conf.</span>
-                    </div>
-                    <div class="flex items-baseline justify-between mt-1">
-                        <span class="text-2xl font-mono font-extrabold text-white">${meanTot.toFixed(1)}"</span>
-                        <span class="text-[11px] font-mono text-slate-400">Spread: ${spread.toFixed(1)}"</span>
-                    </div>
-                    <div class="text-[10px] text-slate-500">Day ~${Math.round(startDay)} lead • GFS: ${modelTotals[0].toFixed(1)}" • ECMWF: ${modelTotals[1].toFixed(1)}"</div>
-                `;
-                grid.appendChild(card);
-            });
-        }
-
-        /* ============================================================================
-         * 8. UI STATE HELPERS & EVENT LISTENERS
-         * ============================================================================ */
-        function setLoading(isLoading) {
-            const btn = document.getElementById('refreshBtn');
-            btn.disabled = isLoading;
-            btn.classList.toggle('opacity-50', isLoading);
-        }
-
-        function showError(msg) {
-            document.getElementById('errorText').textContent = msg;
-            document.getElementById('errorBanner').classList.remove('hidden');
-        }
-
-        function hideError() {
-            document.getElementById('errorBanner').classList.add('hidden');
-        }
-
-        function initEventListeners() {
-            document.querySelectorAll('.elev-btn').forEach((btn) => {
-                btn.addEventListener('click', () => {
-                    state.elevationKey = btn.dataset.elev;
-                    document.querySelectorAll('.elev-btn').forEach((b) => {
-                        const active = b.dataset.elev === state.elevationKey;
-                        b.className = `elev-btn px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors ${
-                            active
-                                ? 'bg-cyan-500/20 text-cyan-300 border border-cyan-500/40'
-                                : 'text-slate-400 hover:text-white border border-transparent'
-                        }`;
-                    });
-                    loadAllData(false);
-                });
-            });
-
-            document.querySelectorAll('.rank-btn').forEach((btn) => {
-                btn.addEventListener('click', () => {
-                    state.rankBy = btn.dataset.rank;
-                    document.querySelectorAll('.rank-btn').forEach((b) => {
-                        const active = b.dataset.rank === state.rankBy;
-                        b.className = `rank-btn px-2.5 py-1 rounded text-[11px] font-semibold ${
-                            active ? 'bg-cyan-500/20 text-cyan-300' : 'text-slate-400 hover:text-white'
-                        }`;
-                    });
-                    renderAll();
-                });
-            });
-
-            document.querySelectorAll('.mode-btn').forEach((btn) => {
-                btn.addEventListener('click', () => {
-                    state.chartMode = btn.dataset.mode;
-                    document.querySelectorAll('.mode-btn').forEach((b) => {
-                        const active = b.dataset.mode === state.chartMode;
-                        b.className = `mode-btn px-2.5 py-1 rounded text-[11px] font-semibold ${
-                            active ? 'bg-cyan-500/20 text-cyan-300' : 'text-slate-400 hover:text-white'
-                        }`;
-                    });
-                    renderAll();
-                });
-            });
-
-            const autoToggle = document.getElementById('autoSlrToggle');
-            const slrSlider = document.getElementById('slrSlider');
-            const slrLabel = document.getElementById('slrValueLabel');
-            const slrBadge = document.getElementById('slrModeBadge');
-
-            autoToggle.addEventListener('change', () => {
-                state.autoTempSlr = autoToggle.checked;
-                slrSlider.disabled = state.autoTempSlr;
-                if (state.autoTempSlr) {
-                    slrLabel.textContent = 'Auto';
-                    slrBadge.textContent = 'Auto (8:1–20:1)';
-                } else {
-                    slrLabel.textContent = `${state.manualSlr}:1`;
-                    slrBadge.textContent = `Manual ${state.manualSlr}:1`;
-                }
-                renderAll();
-            });
-
-            slrSlider.addEventListener('input', () => {
-                state.manualSlr = Number(slrSlider.value);
-                if (!state.autoTempSlr) {
-                    slrLabel.textContent = `${state.manualSlr}:1`;
-                    slrBadge.textContent = `Manual ${state.manualSlr}:1`;
-                    renderAll();
-                }
-            });
-
-            document.getElementById('refreshBtn').addEventListener('click', () => loadAllData(true));
-            document.getElementById('dismissErrorBtn').addEventListener('click', hideError);
-        }
-
-        window.addEventListener('DOMContentLoaded', () => {
-            initEventListeners();
-            loadAllData(false);
+      });
+
+      totals.sort(function(a, b) { return b.val - a.val; });
+      const sumEl = document.getElementById('consensusSummary');
+      if (totals.length >= 2) {
+        const high = totals[0];
+        const low = totals[totals.length - 1];
+        const spread = high.val - low.val;
+        const agreement = spread <= 3 ? 'High model consensus' : (spread <= 8 ? 'Moderate spread' : 'High model divergence');
+        sumEl.textContent = agreement + ' for ' + resort.name + ' (7-Day): ' +
+          high.name + ' leads at ' + high.val.toFixed(1) + '" while ' +
+          low.name + ' is lowest at ' + low.val.toFixed(1) + '" (spread ' + spread.toFixed(1) + '").';
+      } else {
+        sumEl.textContent = 'Insufficient model overlap for consensus spread.';
+      }
+
+      document.getElementById('cyclesResortTag').textContent = resort.name + ' · ' + state.elevTab.toUpperCase();
+      const grid = document.getElementById('stormCyclesGrid');
+      grid.innerHTML = '';
+
+      if (!ens.cycles || ens.cycles.length === 0) {
+        grid.innerHTML = '<div class="bg-slate-950/70 border border-slate-800 rounded-lg p-3 text-xs text-slate-400 col-span-full">No significant storm cycles (&ge;0.1"/hr, &ge;0.8" total) detected in the next 15 days.</div>';
+        return;
+      }
+
+      ens.cycles.forEach(function(c) {
+        const confColor = c.conf >= 65
+          ? 'text-emerald-300 bg-emerald-950/80 border-emerald-700/60'
+          : (c.conf >= 45
+            ? 'text-amber-300 bg-amber-950/80 border-amber-700/60'
+            : 'text-rose-300 bg-rose-950/80 border-rose-700/60');
+
+        const card = document.createElement('div');
+        card.className = 'bg-slate-950/70 border border-slate-800 rounded-lg p-3.5 space-y-2';
+        card.innerHTML =
+          '<div class="flex items-center justify-between">' +
+            '<span class="text-xs font-bold text-slate-100">' + c.startLabel + ' – ' + c.endLabel + '</span>' +
+            '<span class="px-2 py-0.5 rounded-full text-[10px] font-mono font-bold border ' + confColor + '">' + c.conf + '% Conf.</span>' +
+          '</div>' +
+          '<div class="flex items-baseline justify-between">' +
+            '<span class="text-2xl font-bold font-mono text-slate-100">' + c.meanSnow.toFixed(1) + '"</span>' +
+            '<span class="text-xs font-mono text-slate-400">Spread: ' + c.spread.toFixed(1) + '"</span>' +
+          '</div>' +
+          '<div class="text-[11px] text-slate-400 font-mono">Day ~' + c.leadDays + ' lead · GFS: ' + c.gfsSnow.toFixed(1) + '" · ECMWF: ' + c.ecmwfSnow.toFixed(1) + '"</div>';
+        grid.appendChild(card);
+      });
+    }
+
+    function resetRadarToUnloaded() {
+      state.radarLoaded = false;
+      const iframe = document.getElementById('windyIframe');
+      iframe.removeAttribute('src');
+      document.getElementById('radarFrameWrap').classList.add('hidden');
+      document.getElementById('unloadRadarBtn').classList.add('hidden');
+      document.getElementById('radarPlaceholder').classList.remove('hidden');
+    }
+
+    function loadWindyRadar() {
+      const region = getActiveRegion();
+      const lat = region.radar.lat;
+      const lon = region.radar.lon;
+      const zoom = region.radar.zoom;
+      const windySrc = 'https://embed.windy.com/embed2.html?lat=' + lat + '&lon=' + lon + '&detailLat=' + lat + '&detailLon=' + lon + '&width=650&height=450&zoom=' + zoom + '&level=surface&overlay=radar&product=radar&menu=&message=true&marker=&calendar=now&pressure=&type=map&location=coordinates&detail=&metricWind=mph&metricTemp=%C2%B0F&radarRange=-1';
+      document.getElementById('windyIframe').setAttribute('src', windySrc);
+      document.getElementById('radarPlaceholder').classList.add('hidden');
+      document.getElementById('radarFrameWrap').classList.remove('hidden');
+      document.getElementById('unloadRadarBtn').classList.remove('hidden');
+      state.radarLoaded = true;
+    }
+
+    function renderPhase2Static(resetRadar) {
+      const region = getActiveRegion();
+      const resort = getActiveResort();
+
+      document.getElementById('accessTitle').textContent = region.access.title;
+      document.getElementById('accessMainLink').href = region.access.url;
+
+      const ul = document.getElementById('accessCheckpoints');
+      ul.innerHTML = '';
+      region.access.checkpoints.forEach(function(cp) {
+        const li = document.createElement('li');
+        li.textContent = cp;
+        ul.appendChild(li);
+      });
+
+      const extraBtn = document.getElementById('accessExtraLink');
+      if (region.access.extraAccessLabel && region.access.extraAccessUrl) {
+        extraBtn.textContent = region.access.extraAccessLabel + ' →';
+        extraBtn.href = region.access.extraAccessUrl;
+        extraBtn.classList.remove('hidden');
+      } else {
+        extraBtn.classList.add('hidden');
+      }
+
+      document.getElementById('resortReportBtn').href = resort.reportUrl;
+      document.getElementById('redditPulseBtn').href = 'https://www.reddit.com/' + region.redditQuery + '/search/?q=conditions+OR+powder+OR+snow&restrict_sr=1&t=day&sort=new';
+
+      const lat = region.radar.lat;
+      const lon = region.radar.lon;
+      const zoom = region.radar.zoom;
+      document.getElementById('radarCoordsLabel').textContent = lat.toFixed(2) + ', ' + lon.toFixed(2) + ' (z' + zoom + ')';
+
+      if (resetRadar) {
+        resetRadarToUnloaded();
+      }
+
+      const notesKey = 'field_notes_v1_' + state.activeRegion;
+      document.getElementById('fieldNotesInput').value = localStorage.getItem(notesKey) || '';
+    }
+
+    async function loadActiveResortDetails(forceRefresh) {
+      const resort = getActiveResort();
+      renderHeaderMeta();
+      renderPhase2Static(false);
+      await Promise.all([
+        fetchShortRangeData(resort, forceRefresh).catch(function() { return null; }),
+        fetchEnsembleData(resort, forceRefresh).catch(function() { return null; }),
+        fetchTrendDiff(resort, forceRefresh).catch(function() { return null; })
+      ]);
+      renderHighResAndMatrix();
+      renderLeaderboard();
+      renderChartsAndCycles();
+    }
+
+    async function loadRegion(regionKey, forceRefresh) {
+      state.activeRegion = regionKey;
+      const region = REGIONS[regionKey];
+      state.activeResortId = region.resorts[0].id;
+
+      const icon = document.getElementById('refreshIcon');
+      icon.classList.add('animate-spin');
+
+      renderHeaderMeta();
+      renderPhase2Static(true);
+      document.getElementById('leaderboardBody').innerHTML = '<tr><td colspan="8" class="py-6 text-center text-slate-400">Loading ' + region.name + ' models...</td></tr>';
+
+      const avyPromise = fetchAvalancheDanger(regionKey, forceRefresh).then(function() {
+        renderAvyUI();
+      });
+
+      const activeResort = getActiveResort();
+      const batchEnsPromise = fetchRegionEnsembles(region.resorts, forceRefresh).catch(function() { return null; });
+      const activeSrPromise = fetchShortRangeData(activeResort, forceRefresh).catch(function() { return null; });
+      const activeTrendPromise = fetchTrendDiff(activeResort, forceRefresh).catch(function() { return null; });
+
+      await Promise.all([avyPromise, batchEnsPromise, activeSrPromise, activeTrendPromise]);
+
+      renderAvyUI();
+      renderHighResAndMatrix();
+      renderLeaderboard();
+      renderChartsAndCycles();
+      icon.classList.remove('animate-spin');
+    }
+
+    async function selectResort(resortId) {
+      state.activeResortId = resortId;
+      await loadActiveResortDetails(false);
+    }
+
+    function openChartModal() {
+      const resort = getActiveResort();
+      const ens = processEnsemble(resort, state.ensembleStore[resort.id]);
+      if (!ens) return;
+
+      document.getElementById('modalChartTitle').textContent = resort.name + ' — Days 1–7 Multi-Model Ensemble Spread';
+      document.getElementById('modalChartSub').textContent =
+        state.elevTab.toUpperCase() + ' ' + resort.elevations[state.elevTab].toLocaleString() + ' ft · ' +
+        (state.chart1to7Mode === 'hourly' ? 'Hourly' : 'Cumulative');
+      document.getElementById('chartModal').classList.remove('hidden');
+
+      if (screen.orientation && typeof screen.orientation.lock === 'function') {
+        screen.orientation.lock('landscape').catch(function() {
+          /* Ignore unsupported orientation lock */
         });
-    </script>
+      }
+
+      const ctx = document.getElementById('modalDays1to7Chart').getContext('2d');
+      if (state.charts.modal1to7) state.charts.modal1to7.destroy();
+      state.charts.modal1to7 = new Chart(ctx, buildDays1to7Config(resort, ens));
+    }
+
+    function closeChartModal() {
+      document.getElementById('chartModal').classList.add('hidden');
+      if (state.charts.modal1to7) {
+        state.charts.modal1to7.destroy();
+        state.charts.modal1to7 = null;
+      }
+      if (screen.orientation && typeof screen.orientation.unlock === 'function') {
+        try {
+          screen.orientation.unlock();
+        } catch (e) {
+          /* Ignore unlock error */
+        }
+      }
+    }
+
+    function updateChartToggleUI() {
+      const cumBtn = document.getElementById('modeCumulativeBtn');
+      const hrBtn = document.getElementById('modeHourlyBtn');
+      if (state.chart1to7Mode === 'cumulative') {
+        cumBtn.className = 'px-2.5 py-1 rounded-md bg-cyan-900/70 text-cyan-200 border border-cyan-700/60 transition';
+        hrBtn.className = 'px-2.5 py-1 rounded-md text-slate-400 hover:text-slate-200 transition';
+      } else {
+        hrBtn.className = 'px-2.5 py-1 rounded-md bg-cyan-900/70 text-cyan-200 border border-cyan-700/60 transition';
+        cumBtn.className = 'px-2.5 py-1 rounded-md text-slate-400 hover:text-slate-200 transition';
+      }
+
+      const frzBtn = document.getElementById('toggleFreezeOverlayBtn');
+      if (state.showFreezeOverlay) {
+        frzBtn.className = 'px-2.5 py-1 rounded-lg bg-slate-800 border border-slate-500 text-xs font-semibold text-slate-100 transition';
+      } else {
+        frzBtn.className = 'px-2.5 py-1 rounded-lg bg-slate-950 border border-slate-800 text-xs font-medium text-slate-400 hover:text-slate-200 transition';
+      }
+    }
+
+    function rerenderAllComputed() {
+      renderHeaderMeta();
+      renderHighResAndMatrix();
+      renderLeaderboard();
+      renderChartsAndCycles();
+    }
+
+    function initApp() {
+      const regionSelect = document.getElementById('regionSelect');
+      Object.keys(REGIONS).forEach(function(key) {
+        const opt = document.createElement('option');
+        opt.value = key;
+        opt.textContent = REGIONS[key].name;
+        regionSelect.appendChild(opt);
+      });
+      regionSelect.value = state.activeRegion;
+
+      regionSelect.addEventListener('change', function(e) {
+        loadRegion(e.target.value, false);
+      });
+
+      document.querySelectorAll('.elev-btn').forEach(function(btn) {
+        btn.addEventListener('click', function() {
+          state.elevTab = btn.dataset.elev;
+          rerenderAllComputed();
+        });
+      });
+
+      document.getElementById('refreshBtn').addEventListener('click', function() {
+        clearRegionCache(state.activeRegion);
+        loadRegion(state.activeRegion, true);
+      });
+
+      document.getElementById('slrToggleBtn').addEventListener('click', function() {
+        document.getElementById('slrDrawer').classList.toggle('hidden');
+      });
+
+      const autoToggle = document.getElementById('autoTempToggle');
+      const slrSlider = document.getElementById('slrSlider');
+      const slrValueLabel = document.getElementById('slrValueLabel');
+
+      autoToggle.addEventListener('change', function(e) {
+        state.autoTemp = e.target.checked;
+        slrSlider.disabled = state.autoTemp;
+        rerenderAllComputed();
+      });
+
+      slrSlider.addEventListener('input', function(e) {
+        state.manualSlr = parseInt(e.target.value, 10);
+        slrValueLabel.textContent = state.manualSlr + ':1';
+        if (!state.autoTemp) rerenderAllComputed();
+      });
+
+      document.getElementById('modeCumulativeBtn').addEventListener('click', function() {
+        state.chart1to7Mode = 'cumulative';
+        updateChartToggleUI();
+        renderChartsAndCycles();
+      });
+
+      document.getElementById('modeHourlyBtn').addEventListener('click', function() {
+        state.chart1to7Mode = 'hourly';
+        updateChartToggleUI();
+        renderChartsAndCycles();
+      });
+
+      document.getElementById('toggleFreezeOverlayBtn').addEventListener('click', function() {
+        state.showFreezeOverlay = !state.showFreezeOverlay;
+        updateChartToggleUI();
+        renderChartsAndCycles();
+      });
+
+      document.getElementById('loadRadarBtn').addEventListener('click', loadWindyRadar);
+      document.getElementById('unloadRadarBtn').addEventListener('click', resetRadarToUnloaded);
+
+      document.getElementById('mobileTabPast').addEventListener('click', function() {
+        state.mobileLeaderboardMode = 'past';
+        applyMobileLeaderboardColumns();
+      });
+
+      document.getElementById('mobileTabForecast').addEventListener('click', function() {
+        state.mobileLeaderboardMode = 'forecast';
+        applyMobileLeaderboardColumns();
+      });
+
+      window.addEventListener('resize', applyMobileLeaderboardColumns);
+
+      document.getElementById('expandChartBtn').addEventListener('click', openChartModal);
+      document.getElementById('closeModalBtn').addEventListener('click', closeChartModal);
+
+      let noteTimer = null;
+      document.getElementById('fieldNotesInput').addEventListener('input', function(e) {
+        const key = 'field_notes_v1_' + state.activeRegion;
+        localStorage.setItem(key, e.target.value);
+        const badge = document.getElementById('notesSavedStatus');
+        badge.classList.remove('opacity-0');
+        if (noteTimer) clearTimeout(noteTimer);
+        noteTimer = setTimeout(function() {
+          badge.classList.add('opacity-0');
+        }, 1200);
+      });
+
+      updateChartToggleUI();
+      loadRegion(state.activeRegion, false);
+    }
+
+    document.addEventListener('DOMContentLoaded', initApp);
+  </script>
 </body>
 </html>
